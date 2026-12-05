@@ -1,0 +1,16 @@
+{% extends "base_app.html" %}
+{% block title %}Carte — Raskl{% endblock %}
+{% block content %}
+{% if card %}
+<div class="flex flex-col lg:flex-row gap-6 items-start justify-center mt-2">
+  {% include "partials/card_faces.html" %}
+</div>
+<div class="mt-6 flex flex-wrap justify-center gap-3 no-print">
+  <button onclick="window.print()" class="btn btn-green h-12 px-6">{{ icon('card','w-4 h-4') }} Imprimer</button>
+  <a href="/c/card/qr.png" download="raskl-{{ card.code }}.png" class="btn btn-soft h-12 px-6">{{ icon('qr','w-4 h-4') }} Télécharger QR</a>
+</div>
+<p class="mt-4 text-center text-sm text-muted no-print">Carte tadhya3et? Emchi l ay point de collecte: ysakker el 9dima w ya3tik jdida, w el historique mte3ek yo93ed.</p>
+{% else %}
+<div class="card p-10 text-center">Ma 3andekch carte. Emchi l point de collecte.</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,19 @@
+{%- from "partials/pin_modal.html" import pin_modal with context -%}
+{%- for s in pending -%}
+<div class="rounded-2xl border-2 border-gold bg-[#FFF8E1] p-4 sm:p-5">
+  <div class="flex items-center gap-2 font-bold">{{ icon('bell','w-5 h-5 text-[#9A6E00]') }} Bi3a jdida testanna confirmation mte3ek</div>
+  <ul class="mt-3 text-sm space-y-1">
+    {% for it in s.items %}<li class="flex justify-between"><span>{{ mats[it.material_id].name_darija }} · {{ it.weight_g|kg }} kg</span><b>{{ it.amount_millimes|dt }} DT</b></li>{% endfor %}
+  </ul>
+  {% set me = s.participants|selectattr('collector_id','equalto',user.id)|first %}
+  <div class="mt-3 pt-3 border-t border-gold/40 flex flex-wrap items-center justify-between gap-3">
+    <div>Total: <b class="text-lg">{{ s.total_millimes|dt }} DT</b>{% if s.participants|length > 1 %} · nasibek {{ me.share_pct }} % = <b>{{ (s.total_millimes * me.share_pct // 100)|dt }} DT</b>{% endif %}
+      <span class="text-xs text-muted block">Khlas: {{ 'wallet' if s.payment_method == 'wallet' else 'cash' }}</span></div>
+    <form method="post" action="/c/sales/{{ s.id }}/confirm" class="w-full sm:w-auto">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="back" value="/c/sales">
+      {{ pin_modal(icon('lock','w-4 h-4') ~ ' Akked bel PIN', 'btn btn-green h-12 px-6 w-full') }}
+    </form>
+  </div>
+</div>
+{%- endfor -%}

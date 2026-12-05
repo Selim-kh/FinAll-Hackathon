@@ -1,0 +1,33 @@
+{% from "partials/pin_keypad.html" import keypad with context %}
+<form hx-post="/auth/login" hx-target="#auth-form" hx-swap="innerHTML" class="space-y-5" autocomplete="off">
+  <input type="hidden" name="role" value="{{ role }}">
+  {% if error %}
+  <div class="rounded-xl bg-danger/10 text-danger px-4 py-3 text-sm font-medium flex items-center gap-2">{{ icon('help','w-4 h-4') }} {{ error }}</div>
+  {% endif %}
+
+  {% if role == 'partner' %}
+    <div>
+      <label class="label" for="email">{{ t('login_email') }}</label>
+      <input id="email" name="email" type="email" required class="field" value="{{ email or '' }}" placeholder="nom@institution.tn" autocomplete="username">
+    </div>
+    <div>
+      <label class="label" for="password">{{ t('login_password') }}</label>
+      <input id="password" name="password" type="password" required class="field" autocomplete="current-password">
+    </div>
+    <button class="btn btn-green w-full h-14 text-base">{{ icon('lock','w-5 h-5') }} {{ t('login_submit') }}</button>
+  {% else %}
+    <div>
+      <label class="label" for="identifier">{{ t('login_identifier') if role == 'collector' else t('login_phone') }}</label>
+      <div class="relative">
+        <span class="absolute left-4 top-1/2 -translate-y-1/2 text-muted">{{ icon('qr' if role == 'collector' else 'phone','w-5 h-5') }}</span>
+        <input id="identifier" name="identifier" required class="field !pl-12 text-lg tracking-wide" value="{{ identifier or '' }}"
+               placeholder="{{ t('login_identifier_ph') if role == 'collector' else '22 123 456' }}" inputmode="text">
+      </div>
+    </div>
+    <div>
+      <p class="label text-center">{{ t('login_pin') }}</p>
+      {{ keypad() }}
+    </div>
+    <p class="text-xs text-center text-muted flex items-center justify-center gap-1.5">{{ icon('shield','w-3.5 h-3.5') }} {{ t('pin_never_share') }}</p>
+  {% endif %}
+</form>

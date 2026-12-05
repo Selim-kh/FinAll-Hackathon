@@ -1,0 +1,8 @@
+{% for u in rows %}
+<button type="button" class="w-full flex items-center gap-3 rounded-xl border border-line p-2.5 text-left hover:bg-brand-50"
+        onclick="const i=document.getElementById('pid'); i.value='{{ u.active_card.code if u.active_card else u.phone }}'; i.form.requestSubmit()">
+  <span class="w-8 h-8 rounded-full bg-brand-600 text-white grid place-items-center text-sm font-bold">{{ u.first_name[:1] }}</span>
+  <span class="flex-1 text-sm"><b>{{ u.full_name }}</b><span class="text-muted"> · {{ u.active_card.code if u.active_card else '' }} {{ u.phone or '' }}</span></span>
+  {{ icon('plus','w-4 h-4 text-brand') }}
+</button>
+{% endfor %}

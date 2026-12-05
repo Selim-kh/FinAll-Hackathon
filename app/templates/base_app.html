@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="{{ 'ar' if lang == 'ar' else ('fr' if lang == 'fr' else 'aeb-Latn') }}" dir="{{ dir }}">
+<head>
+  {% include "_head.html" %}
+  <title>{% block title %}Raskl{% endblock %}</title>
+</head>
+<body class="bg-[#F3F8F4] min-h-screen" hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}' x-data="{side:false}">
+
+{% set nav = [
+  ('home','/c','home','side_home'),
+  ('wallet','/c/wallet','wallet','side_wallet'),
+  ('sales','/c/sales','ops','side_ops'),
+  ('points','/c/points','star','side_points'),
+  ('goals','/c/goals','target','side_goals'),
+  ('services','/c/services','landmark','side_services'),
+  ('voice','/c/voice','mic','side_voice'),
+  ('more','/c/more','grid','side_more'),
+] %}
+
+<div class="flex min-h-screen">
+  {# ---------- SIDEBAR (as in the inspiration image) ---------- #}
+  <div class="fixed inset-0 bg-black/40 z-40 lg:hidden" x-show="side" x-transition.opacity @click="side=false" x-cloak></div>
+  <aside class="fixed lg:sticky top-0 z-50 h-screen w-[250px] shrink-0 flex flex-col bg-gradient-to-b from-[#0F6B3A] to-[#0B5530] text-white
+                transition-transform -translate-x-full lg:translate-x-0"
+         :class="side && '!translate-x-0'">
+    <div class="px-5 pt-6 pb-4 text-center">
+      <a href="/c" class="inline-flex flex-col items-center">
+        <span class="w-16 h-16 rounded-full bg-white/10 grid place-items-center ring-4 ring-white/10"><img src="/static/img/logo.svg" class="w-12 h-12" alt=""></span>
+        <span class="mt-2 text-2xl font-extrabold tracking-tight">Raskl</span>
+      </a>
+      <p class="mt-1 text-[11px] leading-snug text-white/75 px-2">{{ t('side_tagline') }}</p>
+    </div>
+
+    <nav class="px-3 mt-2 space-y-1 flex-1 overflow-y-auto">
+      {% for key, href, ic, label in nav %}
+      <a href="{{ href }}" class="side-link {{ 'active' if active == key }}">
+        {{ icon(ic, 'w-5 h-5 shrink-0') }} <span>{{ t(label) }}</span>
+      </a>
+      {% endfor %}
+    </nav>
+
+    <div class="mx-3 mb-3 mt-3 rounded-2xl bg-white/10 overflow-hidden">
+      <div class="px-4 pt-4 text-center">
+        <div class="font-semibold text-sm">{{ t('side_eco_title') }}</div>
+        <div class="text-[11px] text-white/75 mt-0.5 leading-snug">{{ t('side_eco_sub') }}</div>
+      </div>
+      <img src="/static/img/side-eco.svg" alt="" class="w-full -mb-1">
+    </div>
+  </aside>
+
+  {# ---------- MAIN ---------- #}
+  <div class="flex-1 min-w-0 flex flex-col">
+    {# top bar #}
+    <header class="sticky top-0 z-30 bg-[#F3F8F4]/90 backdrop-blur">
+      <div class="px-4 sm:px-6 xl:px-8 h-[78px] flex items-center gap-3">
+        <button class="lg:hidden p-2 -ml-2 text-brand" @click="side=true" aria-label="Menu">{{ icon('menu','w-6 h-6') }}</button>
+        {% if user.photo_path %}
+        <img src="{{ user.photo_path }}" class="w-12 h-12 rounded-full ring-2 ring-white shadow" alt="">
+        {% else %}
+        <span class="w-12 h-12 shrink-0 rounded-full ring-2 ring-white shadow bg-brand-600 text-white grid place-items-center text-lg font-bold">{{ user.first_name[:1] }}</span>
+        {% endif %}
+        <div class="min-w-0">
+          <div class="text-lg sm:text-xl font-bold text-ink truncate">{{ t('aslema') }} {{ user.first_name }} 👋</div>
+          <div class="text-xs sm:text-sm text-muted truncate">{{ t('top_sub') }}</div>
+        </div>
+        <div class="ml-auto flex items-center gap-2 sm:gap-3">
+          <a href="/c/more" class="relative w-11 h-11 rounded-full bg-white border border-line grid place-items-center text-brand shadow-sm" aria-label="Notifications">
+            {{ icon('bell','w-5 h-5') }}
+            {% if d.notifications %}<span class="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-danger text-white text-[11px] font-bold grid place-items-center">{{ d.notifications }}</span>{% endif %}
+          </a>
+          <div class="hidden sm:block relative" x-data="{o:false}" @click.outside="o=false">
+            <button @click="o=!o" class="h-11 px-4 rounded-full bg-white border border-line text-sm font-medium flex items-center gap-2 shadow-sm">
+              {{ icon('globe','w-4 h-4 text-brand') }} {{ {'darija':'Darija','fr':'Français','ar':'العربية'}[lang] }} {{ icon('chevron-down','w-4 h-4 text-muted') }}
+            </button>
+            <div x-show="o" x-cloak x-transition class="absolute right-0 mt-2 w-40 card p-1.5 text-sm">
+              {% for code, label in [('darija','Darija'),('fr','Français'),('ar','العربية')] %}
+              <a href="/lang/{{ code }}" class="block px-3 py-2 rounded-lg hover:bg-brand-50 {{ 'font-semibold text-brand' if lang == code }}">{{ label }}</a>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="relative" x-data="{o:false}" @click.outside="o=false">
+            <button @click="o=!o" class="h-11 px-3 sm:px-4 rounded-full bg-brand text-white text-sm font-semibold flex items-center gap-2 shadow-sm">
+              {{ icon('user','w-4 h-4') }} <span class="hidden sm:inline">{{ t('top_profile') }}</span> {{ icon('chevron-down','w-4 h-4') }}
+            </button>
+            <div x-show="o" x-cloak x-transition class="absolute right-0 mt-2 w-56 card p-1.5 text-sm">
+              <div class="px-3 py-2 border-b border-line mb-1">
+                <div class="font-semibold">{{ user.full_name }}</div>
+                {% if d.card %}<div class="text-xs text-muted">Carte {{ d.card.code }}</div>{% endif %}
+              </div>
+              <a href="/c/profile" class="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-brand-50">{{ icon('user','w-4 h-4') }} {{ t('top_profile') }}</a>
+              <a href="/c/card" class="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-brand-50">{{ icon('qr','w-4 h-4') }} Carte mte3i</a>
+              <form method="post" action="/auth/logout">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-danger/10 text-danger">{{ icon('logout','w-4 h-4') }} {{ t('nav_logout') }}</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    {% include "partials/flash.html" %}
+
+    <main class="flex-1 px-4 sm:px-6 xl:px-8 pb-24 lg:pb-8">{% block content %}{% endblock %}</main>
+  </div>
+</div>
+
+{# mobile bottom nav with the big voice button #}
+<nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-line">
+  <div class="grid grid-cols-5 h-16 text-[11px] font-medium text-muted">
+    {% for key, href, ic, label in [nav[0], nav[1]] %}
+    <a href="{{ href }}" class="flex flex-col items-center justify-center gap-1 {{ 'text-brand' if active == key }}">{{ icon(ic,'w-5 h-5') }}{{ t(label) }}</a>
+    {% endfor %}
+    <a href="/c/voice" class="flex items-center justify-center"><span class="-mt-8 w-16 h-16 rounded-full bg-brand text-white grid place-items-center shadow-lg shadow-brand/30 ring-4 ring-white">{{ icon('mic','w-7 h-7') }}</span></a>
+    {% for key, href, ic, label in [nav[3], nav[7]] %}
+    <a href="{{ href }}" class="flex flex-col items-center justify-center gap-1 {{ 'text-brand' if active == key }}">{{ icon(ic,'w-5 h-5') }}{{ t(label) }}</a>
+    {% endfor %}
+  </div>
+</nav>
+</body>
+</html>

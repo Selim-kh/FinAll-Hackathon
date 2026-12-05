@@ -1,0 +1,31 @@
+{% extends "base_app.html" %}
+{% block title %}{{ t('side_more') }} — Raskl{% endblock %}
+{% block content %}
+<div class="grid xl:grid-cols-3 gap-5">
+  <section class="xl:col-span-2 card p-6">
+    <h2 class="font-bold text-lg flex items-center gap-2">{{ icon('bell','w-5 h-5 text-brand') }} Notifications</h2>
+    <div class="mt-3 divide-y divide-line">
+      {% for when, ic, txt in notes %}
+      <div class="py-3 flex items-center gap-3"><span class="icon-circle w-9 h-9">{{ icon(ic,'w-4 h-4') }}</span><span class="flex-1 text-sm">{{ txt }}</span><span class="text-xs text-muted">{{ when.strftime('%d/%m %H:%M') }}</span></div>
+      {% else %}<p class="py-6 text-center text-muted">Ma famma chay jdid.</p>{% endfor %}
+    </div>
+  </section>
+  <section class="card p-6">
+    <div class="flex items-center gap-3">
+      {% if user.photo_path %}<img src="{{ user.photo_path }}" class="w-14 h-14 rounded-full" alt="">{% else %}<span class="w-14 h-14 rounded-full bg-brand-600 text-white grid place-items-center text-xl font-bold">{{ user.first_name[:1] }}</span>{% endif %}
+      <div><b class="text-lg">{{ user.full_name }}</b><div class="text-sm text-muted">{{ user.governorate }} · {{ user.level|capitalize }}</div></div>
+    </div>
+    <dl class="mt-5 text-sm space-y-2">
+      <div class="flex justify-between"><dt class="text-muted">Telifoun</dt><dd>{{ user.phone or 'Bla telifoun (carte)' }}</dd></div>
+      <div class="flex justify-between"><dt class="text-muted">Carte</dt><dd>{{ d.card.code if d.card else '—' }}</dd></div>
+      <div class="flex justify-between"><dt class="text-muted">Code parrainage</dt><dd>{{ user.referral_code }}</dd></div>
+      <div class="flex justify-between"><dt class="text-muted">Membre men</dt><dd>{{ user.created_at.strftime('%m/%Y') }}</dd></div>
+    </dl>
+  </section>
+  <section class="xl:col-span-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+    {% for href, ic, l in [('/c/score','bar-chart','Score mte3i'),('/c/card','qr','Carte QR'),('/c/referral','users','Jib sa7bek'),('/c/hotspots','map-pin','Win nal9a akther?'),('/tartib','trophy','Tartib el wileyet'),('/services','help','3aweni')] %}
+    <a href="{{ href }}" class="card p-5 flex flex-col items-center gap-2 text-center hover:-translate-y-0.5 transition"><span class="icon-circle w-12 h-12">{{ icon(ic,'w-6 h-6') }}</span><b class="text-sm">{{ l }}</b></a>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

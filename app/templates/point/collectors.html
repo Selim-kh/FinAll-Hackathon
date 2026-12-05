@@ -1,0 +1,39 @@
+{% extends "base_admin.html" %}
+{% block title %}Barbecha — Raskl{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-end justify-between gap-3 mb-5">
+  <div><h1 class="text-2xl font-bold">Barbecha</h1><p class="text-muted text-sm">{{ 'Natija mta3 « ' ~ q ~ ' »' if q else 'Elli b3ou 3andek' }} · {{ rows|length }}</p></div>
+  <a href="/p/collectors/new" class="btn btn-green h-11">{{ icon('plus','w-4 h-4') }} Sajjel barbech jdid</a>
+</div>
+<form class="card p-3 flex gap-2 mb-5" method="get">
+  <input name="q" value="{{ q }}" class="field flex-1" placeholder="Esm, telifoun walla carte B-xxxxx">
+  <button class="btn btn-soft h-12 px-5">{{ icon('target','w-4 h-4') }} Lawwej</button>
+</form>
+<div class="card overflow-x-auto">
+  <table class="w-full text-sm">
+    <thead class="text-left text-muted"><tr class="border-b border-line"><th class="p-3">Barbech</th><th>Carte</th><th>Telifoun</th><th>Wilaya</th><th>Niveau</th><th class="text-right p-3">Actions</th></tr></thead>
+    <tbody>
+    {% for u in rows %}{% set c = u.active_card %}
+    <tr class="border-b border-line/60 hover:bg-brand-50/50">
+      <td class="p-3"><div class="flex items-center gap-2"><span class="w-8 h-8 rounded-full bg-brand-600 text-white grid place-items-center font-bold">{{ u.first_name[:1] }}</span><b>{{ u.full_name }}</b>{% if u.status == 'blocked' %}<span class="chip bg-danger/10 text-danger">bloqué</span>{% endif %}</div></td>
+      <td class="font-mono">{{ c.code if c else '—' }}</td>
+      <td>{{ u.phone or '—' }}</td>
+      <td>{{ u.governorate or '—' }}</td>
+      <td><span class="chip bg-brand-100 text-brand">{{ u.level|capitalize }}</span></td>
+      <td class="p-3 text-right whitespace-nowrap">
+        {% if c %}
+        <a href="/p/cards/{{ c.code }}/print" class="btn btn-soft h-9 px-3 text-xs">{{ icon('card','w-4 h-4') }} Carte</a>
+        <form method="post" action="/p/cards/{{ c.code }}/replace" class="inline" onsubmit="return confirm('Tsakker carte {{ c.code }} w ta3ti carte jdida?')">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn h-9 px-3 text-xs border border-danger/30 text-danger hover:bg-danger/10">{{ icon('arrows','w-4 h-4') }} Carte dhay3a</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6" class="p-8 text-center text-muted">7atta barbech. Lawwej walla sajjel wa7ed jdid.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

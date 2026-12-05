@@ -1,0 +1,27 @@
+{% extends "base_admin.html" %}
+{% block title %}Wileyet — Raskl{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-end justify-between gap-3 mb-5">
+  <div><h1 class="text-2xl font-bold">Défi des wileyet · {{ month }}</h1>
+  <p class="text-muted text-sm">Score = 60% éco-points par barbech actif + 25% diversité des matières (Shannon) + 15% progression vs mois passé. Équitable entre petites w kbar wileyet.</p></div>
+  <form class="flex gap-2"><input type="month" name="month" value="{{ month }}" class="field w-44"><button class="btn btn-soft h-12">OK</button></form>
+</div>
+{% if ranking %}
+<div class="grid sm:grid-cols-3 gap-4 mb-5">
+  {% for r in ranking[:3] %}
+  <div class="card p-5 text-center {{ 'ring-2 ring-gold' if r.rank == 1 }}">
+    <span class="mx-auto w-12 h-12 rounded-full grid place-items-center text-xl font-extrabold {{ ['bg-gold','bg-[#D9DEE3]','bg-[#E8B27A]'][r.rank-1] }}">{{ r.rank }}</span>
+    <div class="font-bold text-lg mt-2">{{ r.name }}</div><div class="text-3xl font-extrabold text-brand">{{ r.score }}</div>
+    <div class="text-xs text-muted">{{ r.points }} éco-pts · {{ r.kg }} kg · {{ r.collectors }} barbecha</div>
+  </div>{% endfor %}
+</div>
+<div class="card overflow-x-auto">
+<table class="w-full text-sm">
+  <thead class="text-left text-muted"><tr class="border-b border-line"><th class="p-3">#</th><th>Wilaya</th><th>Score</th><th>Éco-pts</th><th>kg</th><th>Barbecha</th><th>Diversité</th><th>Progression</th></tr></thead>
+  <tbody>{% for r in ranking %}<tr class="border-b border-line/60"><td class="p-3 font-bold">{{ r.rank }}</td><td>{{ r.name }}</td>
+    <td><div class="flex items-center gap-2"><div class="w-28 h-2 rounded-full bg-line"><div class="h-2 rounded-full bg-brand" style="width: {{ r.score }}%"></div></div><b>{{ r.score }}</b></div></td>
+    <td>{{ r.points }}</td><td>{{ r.kg }}</td><td>{{ r.collectors }}</td><td>{{ r.diversity }}%</td><td>{{ r.progress }}%</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+{% else %}<div class="card p-10 text-center text-muted">Mazel 7atta data lel chhar hedha.</div>{% endif %}
+{% endblock %}

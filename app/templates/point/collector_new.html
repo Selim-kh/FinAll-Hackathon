@@ -1,0 +1,32 @@
+{% extends "base_admin.html" %}
+{% from "partials/pin_keypad.html" import keypad with context %}
+{% block title %}Barbech jdid — Raskl{% endblock %}
+{% block content %}
+<div class="max-w-4xl">
+  <h1 class="text-2xl font-bold">Sajjel barbech jdid</h1>
+  <p class="text-muted text-sm mb-5">Inscription assistée: el point ychouf el CIN, el barbech yekteb el PIN mte3ou wa7dou. Ba3d ta5ou carte b QR.</p>
+  {% if next %}<div class="rounded-xl bg-gold/20 p-3 mb-4 text-sm">{{ icon('users','w-4 h-4 inline') }} Ba3d el inscription, yetzed direct lel ticket #{{ next }} (duo m3a barbech jdid → bonus parrainage).</div>{% endif %}
+  <form method="post" class="grid lg:grid-cols-2 gap-5">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="card p-6 space-y-4">
+      <div><label class="label">Esm w la9ab</label><input name="full_name" class="field" required value="{{ data.full_name or '' }}" placeholder="Mounir Trabelsi"></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="label">N° CIN</label><input name="id_doc_number" class="field" required value="{{ data.id_doc_number or '' }}" inputmode="numeric"></div>
+        <div><label class="label">Date de naissance</label><input type="date" name="birth_date" class="field" required value="{{ data.birth_date or '' }}"></div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="label">Wilaya</label><select name="governorate" class="field">{% for g in governorates %}<option {{ 'selected' if g == data.governorate }}>{{ g }}</option>{% endfor %}</select></div>
+        <div><label class="label">Telifoun <span class="text-muted">(optionnel)</span></label><input name="phone" class="field" value="{{ data.phone or '' }}" inputmode="tel" placeholder="2x xxx xxx"></div>
+      </div>
+      <div><label class="label">Code parrainage <span class="text-muted">(ken fama)</span></label><input name="referral_code" class="field uppercase" value="{{ data.referral_code or '' }}" placeholder="BR1234"></div>
+      <p class="text-xs text-muted flex gap-2">{{ icon('shield','w-4 h-4 shrink-0') }} Ken 18 sna w akther. Ma nsajlou 7atta ma3louma zeyda (no data minimization).</p>
+    </div>
+    <div class="card p-6">
+      <div class="rounded-xl bg-brand-50 p-3 text-sm mb-4 text-center">{{ icon('lock','w-4 h-4 inline') }} <b>A3ti el écran lel barbech</b> — howa yekteb el PIN.</div>
+      {{ keypad(confirm=True, title='Ekteb PIN jdid (4–6 ar9am)', title2='3awed ekteb el PIN') }}
+      <button x-ref="submit" class="btn btn-green w-full h-12 mt-5">{{ icon('check','w-5 h-5') }} Sajjel w a3mel carte</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "base_public.html" %}
+{% block title %}{{ t('nav_ranking') }} — Raskl{% endblock %}
+{% block content %}
+<section class="max-w-5xl mx-auto px-4 sm:px-6 py-16">
+  <div class="text-center">
+    <span class="chip bg-brand-100 text-brand">{{ icon('trophy','w-3.5 h-3.5') }} Décembre 2026</span>
+    <h1 class="mt-3 text-4xl font-extrabold">{{ t('nav_ranking') }}</h1>
+    <p class="mt-3 text-muted max-w-2xl mx-auto">60 % no9at écologiques par barbech actif · 25 % diversité des matières · 15 % progression 3la chhar elli fet. Ken el ventes b confiance forte.</p>
+  </div>
+  <div class="mt-12 flex items-end justify-center gap-4">
+    {% for p in [podium[1], podium[0], podium[2]] %}
+    {% set h = {1:'h-56',2:'h-44',3:'h-36'}[p.rank] %}
+    {% set c = {1:'bg-gold',2:'bg-[#C9D3CC]',3:'bg-[#E0A872]'}[p.rank] %}
+    <div class="text-center w-32 sm:w-40">
+      <div class="font-semibold text-lg">{{ p.name }}</div>
+      <div class="text-xs text-muted">{{ p.kg }} kg · {{ p.points }} pts</div>
+      <div class="mt-2 {{ h }} {{ c }} rounded-t-2xl grid place-items-start justify-center pt-4 text-4xl font-extrabold text-white">{{ p.rank }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  <p class="mt-8 text-center text-sm text-muted">{{ 'Tartib live men el ventes m2akdin had el chhar.' if live else 'Tartib démo (mazel data kafya had el chhar).' }}</p>
+  <div class="mt-10 grid grid-cols-2 sm:grid-cols-4 gap-4">
+    {% for m, pts, col in [('Plastique',10,'#3E8FD6'),('Canettes w métal',8,'#9AA3AD'),('Karton w papier',5,'#C8935A'),('Bellar',4,'#5DB05B')] %}
+    <div class="card p-5 text-center"><div class="w-3 h-3 rounded-full mx-auto" style="background:{{ col }}"></div>
+      <div class="mt-2 font-semibold">{{ m }}</div><div class="text-2xl font-extrabold text-brand">{{ pts }}</div><div class="text-xs text-muted">no9ta / kg</div></div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+raskl.db
+raskl.db-*
+.env
+app/static/uploads/
+.pytest_cache/
+.claude/settings.local.json
+app/ml/artifacts/
+*.log

@@ -1,0 +1,10 @@
+{% if flash %}
+<div x-data="{show:true}" x-show="show" x-init="setTimeout(()=>show=false,6000)" x-transition
+     class="fixed top-5 left-1/2 -translate-x-1/2 z-[80] card px-5 py-3.5 flex items-center gap-3 max-w-[92vw] shadow-xl
+            {{ 'border-danger/40' if flash.kind == 'err' else 'border-brand-600/30' }}" role="status">
+  <span class="w-8 h-8 shrink-0 rounded-full grid place-items-center {{ 'bg-danger/10 text-danger' if flash.kind == 'err' else 'bg-brand-100 text-brand' }}">
+    {{ icon('x' if flash.kind == 'err' else 'check','w-4 h-4',3) }}</span>
+  <span class="font-medium">{{ flash.msg }}</span>
+  <button class="ml-2 text-muted" @click="show=false" aria-label="Sakker">{{ icon('x','w-4 h-4') }}</button>
+</div>
+{% endif %}

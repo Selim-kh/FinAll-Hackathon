@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 180" preserveAspectRatio="xMidYMid slice"><defs></defs>
+<ellipse cx="100" cy="166" rx="76" ry="7" fill="#0F6B3A" opacity=".12"/>
+<path d="M28 62 L100 22 L172 62Z" fill="#16884A"/>
+<rect x="28" y="60" width="144" height="12" fill="#0F6B3A"/>
+<circle cx="100" cy="46" r="10" fill="#F2B705"/><text x="100" y="50" font-size="12" text-anchor="middle"
+ font-family="Poppins,Arial" font-weight="700" fill="#fff">DT</text>
+<rect x="40" y="78" width="14" height="62" rx="3" fill="#F2FAF4" stroke="#CFE3D6"/><rect x="70" y="78" width="14" height="62" rx="3" fill="#F2FAF4" stroke="#CFE3D6"/><rect x="116" y="78" width="14" height="62" rx="3" fill="#F2FAF4" stroke="#CFE3D6"/><rect x="146" y="78" width="14" height="62" rx="3" fill="#F2FAF4" stroke="#CFE3D6"/>
+<rect x="86" y="96" width="28" height="44" rx="4" fill="#CFE3D6"/>
+<rect x="34" y="140" width="132" height="10" fill="#0F6B3A"/>
+<rect x="24" y="150" width="152" height="10" rx="3" fill="#16884A"/>
+<g transform="translate(150 96)"><circle r="20" fill="#F2B705"/><circle r="14" fill="#FFD54F"/>
+<text y="5" font-size="14" text-anchor="middle" font-family="Poppins,Arial" font-weight="800" fill="#8a6500">DT</text></g></svg>

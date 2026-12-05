@@ -1,0 +1,231 @@
+{% extends "base_public.html" %}
+{% block content %}
+
+{# 3. HERO #}
+<section class="relative overflow-hidden bg-gradient-to-br from-brand-50 via-white to-brand-100/60">
+  <div class="blob w-72 h-72 bg-brand-100 -top-20 -left-20"></div>
+  <div class="blob w-56 h-56 bg-[#FFF1C7] bottom-10 left-1/3"></div>
+  <div class="relative max-w-7xl mx-auto px-4 sm:px-6 py-14 lg:py-20 grid lg:grid-cols-2 gap-12 items-center">
+    <div>
+      <span class="chip bg-white border border-line text-brand text-sm px-3 py-1.5 shadow-sm">{{ icon('recycle','w-4 h-4') }} Raskala = Mosta9bel</span>
+      <h1 class="mt-5 text-4xl sm:text-5xl lg:text-[3.6rem] font-extrabold leading-[1.1] text-ink">
+        Kol bi3a <span class="text-brand-600">tebni</span><br>mosta9bel.
+      </h1>
+      <p class="mt-5 text-lg text-muted max-w-xl leading-relaxed">
+        Raskl y7awel kol bi3a mte3ek l <b class="text-ink">preuve de revenu</b>: wallet, tawfir, assurance w crédit — b telifoun walla b carte bla telifoun.
+      </p>
+      <div class="mt-8 flex flex-col sm:flex-row gap-3">
+        <a href="/auth/register?role=collector" class="btn btn-green h-14 px-7 text-base shadow-lg shadow-brand/20">{{ icon('recycle','w-5 h-5') }} {{ t('role_collector') }}</a>
+        <a href="/auth/register?role=point" class="btn btn-outline h-14 px-7 text-base bg-white">{{ icon('store','w-5 h-5') }} {{ t('role_point') }}</a>
+      </div>
+      <div class="mt-8 flex items-center gap-4">
+        <div class="flex -space-x-3">
+          {% for c in ['#16884A','#F2B705','#8CC63F','#0F6B3A'] %}
+          <span class="w-10 h-10 rounded-full border-2 border-white grid place-items-center text-white text-xs font-bold" style="background:{{ c }}">{{ 'ASMK'[loop.index0] }}</span>
+          {% endfor %}
+        </div>
+        <div class="text-sm"><b class="text-ink text-base">+25 000</b> <span class="text-muted">barbecha f Tounes<br>yestannew fi Raskl</span></div>
+      </div>
+    </div>
+
+    <div class="relative">
+      <div class="relative mx-auto max-w-md rounded-[2rem] overflow-hidden border-[6px] border-white shadow-2xl shadow-brand/20 aspect-[4/5]">
+        <img src="/static/img/hero-home.svg" alt="Barbech b gilet akhdher f l medina" class="w-full h-full object-cover">
+      </div>
+      {# floating cards #}
+      <div class="card absolute -left-2 sm:left-0 top-10 px-4 py-3 flex items-center gap-3 float">
+        <span class="icon-circle w-10 h-10">{{ icon('wallet','w-5 h-5') }}</span>
+        <div><div class="text-xs text-muted">Rasidi</div><div class="font-bold text-lg">152.50 DT</div></div>
+      </div>
+      <div class="card absolute -right-2 sm:right-0 top-1/3 px-4 py-3 flex items-center gap-3 float-2">
+        <span class="ring w-12 h-12 grid place-items-center" style="--p:78"><span class="bg-white rounded-full w-9 h-9 grid place-items-center text-sm font-bold text-brand">78</span></span>
+        <div><div class="text-xs text-muted">Score</div><div class="font-bold">78/100</div></div>
+      </div>
+      <div class="card absolute left-6 bottom-8 px-4 py-3 flex items-center gap-3 float-2">
+        <span class="w-10 h-10 rounded-full bg-[#E8F3FC] text-[#2F6DB5] grid place-items-center">{{ icon('recycle','w-5 h-5') }}</span>
+        <div><div class="text-xs text-muted">Elyoum</div><div class="font-bold text-brand-600">+125 kg plastique</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+{# 4. LOGOS STRIP #}
+<section id="partenaires" class="border-y border-line bg-white">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+    <p class="text-center text-xs uppercase tracking-widest text-muted mb-6">Partenaires (démo)</p>
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-6 items-center text-muted">
+      {% for name, ic in [('MicroTawfir','coins'),('Amen Assurance Démo','shield'),('UTICA Collecteurs','users'),('Baladiyet Tounes','landmark'),('PayTN Démo','card')] %}
+      <div class="flex items-center justify-center gap-2 font-semibold opacity-70 hover:opacity-100 transition">{{ icon(ic,'w-6 h-6') }} {{ name }}</div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+{# 5. SERVICES #}
+<section class="max-w-7xl mx-auto px-4 sm:px-6 py-20">
+  <div class="text-center max-w-2xl mx-auto">
+    <span class="chip bg-brand-100 text-brand">{{ icon('sparkles','w-3.5 h-3.5') }} {{ t('nav_services') }}</span>
+    <h2 class="mt-3 text-3xl sm:text-4xl font-bold">Chnowa n9addmoulek?</h2>
+    <p class="mt-3 text-muted">Khedmtek 3andha 9ima. Raskl ya3tik el adawet bech flousek tetsajjel, tekber w tahmik.</p>
+  </div>
+  <div class="mt-12 grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+    {% for ic, title, text in [
+      ('wallet','Wallet Flousi','A9bedh flous el bi3a, ab3ath, os7ob w khalles factouretek (STEG, SONEDE, telifoun).'),
+      ('check-circle','Preuve de revenu','Kol bi3a m2akda twalli trace. Attestation d\'activité w score mfassar 3la 100.'),
+      ('piggy','Tawfir w objectifs','A5tar hadfek (charrette, 3arba...) w el coach y9ollek 9addech twaffer kol chhar.'),
+      ('shield','Assurance bel kilo','Chwaya millimes 3la kol kilo yekhlsou assurance accident — bla prime kbira.'),
+      ('coins','Tasbi9a 3al collecte','Avance sghira 3la ba3d el ventes jeyin, m3a institution de microfinance.'),
+      ('qr','Carte QR bla telifoun','Ma 3andekch smartphone? El point ya3tik carte b QR w code. Kif tadhya3, tetbaddel.'),
+    ] %}
+    <div class="card p-7 group hover:-translate-y-1 transition">
+      <span class="icon-circle w-14 h-14 group-hover:bg-brand group-hover:text-white transition">{{ icon(ic,'w-7 h-7') }}</span>
+      <h3 class="mt-5 text-xl font-semibold">{{ title }}</h3>
+      <p class="mt-2 text-muted text-[15px] leading-relaxed">{{ text }}</p>
+      <a href="/services" class="mt-4 inline-flex items-center gap-1 text-brand-600 font-semibold text-sm">Ekther {{ icon('arrow-right','w-4 h-4') }}</a>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+{# 6. HOW IT WORKS #}
+<section id="kifech" class="bg-brand-50 py-20">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6">
+    <div class="text-center max-w-2xl mx-auto">
+      <span class="chip bg-white text-brand border border-line">{{ icon('recycle','w-3.5 h-3.5') }} {{ t('nav_how') }}</span>
+      <h2 class="mt-3 text-3xl sm:text-4xl font-bold">4 marat w flousek tetsajjel</h2>
+    </div>
+    <div class="relative mt-14 grid sm:grid-cols-2 lg:grid-cols-4 gap-8">
+      <div class="hidden lg:block absolute top-9 left-[12%] right-[12%] border-t-2 border-dashed border-brand-600/40"></div>
+      {% for ic, title, text in [
+        ('user','Sajjel','B telifounek walla 3and el point de collecte (carte + code).'),
+        ('scale','Bi3 w wazen','El point ywazen kol matière: plastique, karton, canettes, bellar.'),
+        ('lock','Akked bel PIN','Tchouf el ticket, w takked b code serri mte3ek.'),
+        ('trending-up','Flousek w score yetla3','El wallet, no9atek w score mte3ek yetbadlou f nafs el wa9t.'),
+      ] %}
+      <div class="relative text-center">
+        <div class="relative mx-auto w-[72px] h-[72px] rounded-full bg-white border-4 border-brand-100 grid place-items-center text-brand shadow-md">
+          {{ icon(ic,'w-8 h-8') }}
+          <span class="absolute -top-1 -right-1 w-7 h-7 rounded-full bg-gold text-ink text-sm font-bold grid place-items-center">{{ loop.index }}</span>
+        </div>
+        <h3 class="mt-5 text-lg font-semibold">{{ title }}</h3>
+        <p class="mt-2 text-muted text-sm leading-relaxed max-w-[240px] mx-auto">{{ text }}</p>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+{# 7. ROLES #}
+<section class="max-w-7xl mx-auto px-4 sm:px-6 py-20 grid lg:grid-cols-2 gap-6">
+  <div class="rounded-3xl p-8 sm:p-10 bg-brand text-white relative overflow-hidden">
+    <div class="absolute -right-10 -bottom-10 w-56 h-56 rounded-full bg-white/10"></div>
+    <span class="w-14 h-14 rounded-2xl bg-white/15 grid place-items-center">{{ icon('recycle','w-7 h-7') }}</span>
+    <h3 class="mt-5 text-3xl font-bold">{{ t('role_collector') }}</h3>
+    <ul class="mt-5 space-y-3 text-[15px]">
+      {% for x in ['Revenu prouvé m3a kol bi3a','Wallet, factures w tawfir','No9at, cadeaux (gants, sacs, charrette)','Assurance w avance m3a partenaires'] %}
+      <li class="flex items-center gap-3"><span class="w-6 h-6 rounded-full bg-lime-brand text-brand grid place-items-center">{{ icon('check','w-4 h-4',3) }}</span>{{ x }}</li>
+      {% endfor %}
+    </ul>
+    <a href="/auth/register?role=collector" class="mt-8 btn bg-white text-brand h-12 px-6 hover:bg-brand-50">{{ t('nav_register') }} {{ icon('arrow-right','w-4 h-4') }}</a>
+  </div>
+  <div class="rounded-3xl p-8 sm:p-10 bg-[#FFF8E1] border border-[#F7E3A1] relative overflow-hidden">
+    <div class="absolute -right-10 -bottom-10 w-56 h-56 rounded-full bg-gold/15"></div>
+    <span class="w-14 h-14 rounded-2xl bg-gold/25 text-[#8a6500] grid place-items-center">{{ icon('store','w-7 h-7') }}</span>
+    <h3 class="mt-5 text-3xl font-bold text-ink">{{ t('role_point') }}</h3>
+    <ul class="mt-5 space-y-3 text-[15px] text-ink">
+      {% for x in ['Barbecha akther yjiw 3andek','Hsebet wadh7a: kol wazna w kol khlas','Score w profil d\'entreprise','Financement balance walla local'] %}
+      <li class="flex items-center gap-3"><span class="w-6 h-6 rounded-full bg-gold text-ink grid place-items-center">{{ icon('check','w-4 h-4',3) }}</span>{{ x }}</li>
+      {% endfor %}
+    </ul>
+    <a href="/auth/register?role=point" class="mt-8 btn bg-ink text-white h-12 px-6 hover:opacity-90">{{ t('nav_register') }} {{ icon('arrow-right','w-4 h-4') }}</a>
+  </div>
+</section>
+
+{# 8. STATS BAND #}
+<section class="bg-brand-dark text-white">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-14 grid grid-cols-2 lg:grid-cols-4 gap-8 text-center">
+    {% for v, l in [('25 000','barbecha f Tounes'),('0.5–0.7 DT','kilo el plastique'),('4','matières: plastique, métal, karton, bellar'),('24','wileya f el challenge')] %}
+    <div><div class="text-3xl sm:text-4xl font-extrabold text-lime-brand">{{ v }}</div><div class="mt-2 text-sm text-white/80">{{ l }}</div></div>
+    {% endfor %}
+  </div>
+</section>
+
+{# 9. ECO CHALLENGE TEASER #}
+<section class="max-w-7xl mx-auto px-4 sm:px-6 py-20 grid lg:grid-cols-2 gap-12 items-center">
+  <div>
+    <span class="chip bg-brand-100 text-brand">{{ icon('leaf','w-3.5 h-3.5') }} Challenge écologique</span>
+    <h2 class="mt-3 text-3xl sm:text-4xl font-bold">{{ t('nav_ranking') }}</h2>
+    <p class="mt-4 text-muted leading-relaxed">Kol kilo m2akked yjib no9at écologiques: plastique 10, canettes 8, karton 5, bellar 4. Kol chhar, el wileya elli tjam3 akther terba7 matériel de tri walla action de propreté.</p>
+    <a href="/tartib" class="mt-6 btn btn-green h-12 px-6">Chouf el tartib {{ icon('arrow-right','w-4 h-4') }}</a>
+  </div>
+  <div class="flex items-end justify-center gap-4">
+    {% for p in [podium[1], podium[0], podium[2]] %}
+    {% set h = {1:'h-52',2:'h-40',3:'h-32'}[p.rank] %}
+    {% set c = {1:'bg-gold',2:'bg-[#C9D3CC]',3:'bg-[#E0A872]'}[p.rank] %}
+    <div class="text-center w-28 sm:w-32">
+      <div class="font-semibold">{{ p.name }}</div>
+      <div class="text-xs text-muted mb-2">{{ p.points }} pts</div>
+      <div class="{{ h }} {{ c }} rounded-t-2xl grid place-items-start justify-center pt-4 text-3xl font-extrabold text-white shadow-inner">{{ p.rank }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+{# 10. TESTIMONIALS #}
+<section class="bg-brand-50 py-20">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6">
+    <div class="text-center"><h2 class="text-3xl sm:text-4xl font-bold">Chnowa y9oulou 3la Raskl</h2>
+      <p class="mt-2 text-sm text-muted">Chahadet fictives (démo)</p></div>
+    <div class="mt-12 grid md:grid-cols-3 gap-6">
+      {% for name, role, text, col in [
+        ('Ahmed','Barbech, Ettadhamen','9bal ma kanech 3andi 7atta wra9a t9oul ena nekhdem. Tawa 3andi score w 9a3ed nwaffer 3la 3arba jdida.','#16884A'),
+        ('Fatma','Moulet point de collecte, Sfax','El hsebet wallet wadh7a. El barbecha yjiw akther 5ater ya3rfou elli kol bi3a tetsajjel.','#F2B705'),
+        ('Sami','Barbech jdid, Tunis','Sa7bi Ahmed jebni. Sajjelt f point de collecte b carte, w rbe7t bonus mel bi3a loula.','#8CC63F'),
+      ] %}
+      <div class="card p-7">
+        <span class="text-brand-100">{{ icon('quote','w-9 h-9',1.5) }}</span>
+        <p class="mt-3 text-ink leading-relaxed">« {{ text }} »</p>
+        <div class="mt-6 flex items-center gap-3">
+          <span class="w-11 h-11 rounded-full grid place-items-center text-white font-bold" style="background:{{ col }}">{{ name[0] }}</span>
+          <div><div class="font-semibold">{{ name }}</div><div class="text-xs text-muted">{{ role }}</div></div>
+          <div class="ml-auto flex text-gold">{% for _ in range(5) %}{{ icon('star','w-4 h-4',1.5,'currentColor') }}{% endfor %}</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+{# 11. FAQ #}
+<section id="faq" class="max-w-3xl mx-auto px-4 sm:px-6 py-20" x-data="{open:0}">
+  <h2 class="text-center text-3xl sm:text-4xl font-bold">As2la kthira</h2>
+  <div class="mt-10 space-y-3">
+    {% for q, a in [
+      ('Raskl banka?','Le. Raskl mouch banka w ma ysallafch. El wallet, el assurance w el crédit ykounou m3a partenaires agréés (BCT). Raskl yjib el preuve.'),
+      ('Ma 3andich smartphone, najjem nesta3mel Raskl?','Ey! El point de collecte y7allek compte w ya3tik carte b QR w code (ex. B-10452). Takked bel PIN 3and el point.'),
+      ('Les données mte3i chkoun ychoufhom?','7atta 7ad bla accord mte3ek. Partenaire ychouf score mte3ek ken 9bel ta3tih el consentement, w tnajjem tna77ih wa9t t7eb.'),
+      ('Score mte3i kifech yet7seb?','3la 100: nachat el bi3, tasyir el wallet, el fiabilité w el engagements. El no9at w el kilos ma ydkhlouch fih. El décision mta3 crédit dima 3and insen.'),
+    ] %}
+    <div class="card overflow-hidden">
+      <button class="w-full flex items-center justify-between gap-4 px-6 py-5 text-left font-semibold" @click="open = open === {{ loop.index }} ? 0 : {{ loop.index }}">
+        {{ q }}
+        <span class="transition" :class="open === {{ loop.index }} && 'rotate-180'">{{ icon('chevron-down','w-5 h-5') }}</span>
+      </button>
+      <div class="px-6 pb-5 text-muted leading-relaxed" x-show="open === {{ loop.index }}" x-transition x-cloak>{{ a }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+{# 12. CTA BAND #}
+<section class="max-w-7xl mx-auto px-4 sm:px-6 pb-20">
+  <div class="rounded-[2rem] bg-gradient-to-r from-brand to-brand-600 text-white px-8 py-12 sm:px-14 flex flex-col lg:flex-row items-center justify-between gap-8 relative overflow-hidden">
+    <div class="absolute -left-10 -top-16 w-60 h-60 rounded-full bg-white/10"></div>
+    <div class="relative">
+      <h2 class="text-3xl sm:text-4xl font-bold">Raskl — khedmtek 3andha 9ima</h2>
+      <p class="mt-2 text-white/85">Sajjel elyoum, w kol bi3a tebnilek mosta9bel.</p>
+    </div>
+    <a href="/auth/register" class="relative btn bg-white text-brand h-14 px-8 text-base hover:bg-brand-50">{{ t('nav_register') }} {{ icon('arrow-right','w-5 h-5') }}</a>
+  </div>
+</section>
+{% endblock %}

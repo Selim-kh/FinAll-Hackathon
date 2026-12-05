@@ -1,0 +1,35 @@
+:root{
+  --green:#0F6B3A; --green-600:#16884A; --green-100:#DDF2E4; --green-50:#F2FAF4;
+  --lime:#8CC63F; --gold:#F2B705; --red:#E5484D; --ink:#13261B; --muted:#5B6B60; --line:#E6F0E9;
+}
+html{scroll-behavior:smooth}
+body{font-family:'Poppins',system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+[dir=rtl] body,[lang=ar] body{font-family:'Cairo','Poppins',sans-serif}
+[x-cloak]{display:none!important}
+.card{background:#fff;border:1px solid var(--line);border-radius:1rem;box-shadow:0 6px 24px rgba(15,107,58,.08)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;border-radius:.75rem;font-weight:600;transition:.15s}
+.btn-green{background:var(--green);color:#fff}.btn-green:hover{background:var(--green-600)}
+.btn-soft{background:var(--green-50);color:var(--green);border:1px solid var(--line)}.btn-soft:hover{background:var(--green-100)}
+.btn-outline{border:1.5px solid var(--green);color:var(--green)}.btn-outline:hover{background:var(--green-50)}
+.chip{display:inline-flex;align-items:center;gap:.35rem;border-radius:999px;padding:.15rem .6rem;font-size:.72rem;font-weight:600}
+.field{width:100%;border:1.5px solid #D5E5DA;border-radius:.9rem;padding:.95rem 1.1rem;font-size:1.02rem;background:#fff;outline:none;transition:.15s}
+.field:focus{border-color:var(--green-600);box-shadow:0 0 0 4px rgba(22,136,74,.12)}
+.label{display:block;font-size:.98rem;font-weight:600;margin-bottom:.45rem;color:var(--ink)}
+.icon-circle{display:grid;place-items:center;border-radius:999px;background:var(--green-100);color:var(--green)}
+/* score ring */
+.ring{--p:78;background:conic-gradient(var(--green-600) calc(var(--p)*1%),#E6F0E9 0);border-radius:50%}
+/* sidebar */
+.side-link{display:flex;align-items:center;gap:.85rem;padding:.7rem 1rem;border-radius:.8rem;color:#E4F4EA;font-weight:500;font-size:.92rem;transition:.15s}
+.side-link:hover{background:rgba(255,255,255,.08)}
+.side-link.active{background:#fff;color:var(--green);font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+/* PIN keypad */
+.key{height:3.6rem;border-radius:1rem;background:#fff;border:1.5px solid var(--line);font-size:1.4rem;font-weight:600;transition:.1s}
+.key:active{transform:scale(.96);background:var(--green-50)}
+.dot{width:14px;height:14px;border-radius:50%;border:2px solid var(--green-600)}
+.dot.on{background:var(--green-600)}
+/* hero shapes */
+.blob{position:absolute;border-radius:50%;filter:blur(2px);opacity:.6}
+.float{animation:float 5s ease-in-out infinite}.float-2{animation:float 6s ease-in-out infinite .8s}
+@keyframes float{50%{transform:translateY(-8px)}}
+.htmx-request .spin{display:inline-block}.spin{display:none}
+@media print{.no-print{display:none!important}}

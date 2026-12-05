@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="fr"><head>{% include "_head.html" %}<title>Attestation {{ ref }}</title>
+<style>@media print{.no-print{display:none}body{background:#fff}}</style></head>
+<body class="bg-[#F3F8F4] py-8">
+<div class="no-print max-w-[800px] mx-auto mb-4 flex justify-end gap-2"><button onclick="window.print()" class="btn btn-green h-11">{{ icon('bill','w-4 h-4') }} Imprimer / PDF</button></div>
+<div class="max-w-[800px] mx-auto bg-white shadow-xl rounded-2xl print:shadow-none p-12 text-[15px] leading-relaxed">
+  <div class="flex items-center justify-between border-b-2 border-brand pb-4">
+    <div class="flex items-center gap-3"><img src="/static/img/logo.svg" class="w-14 h-14 rounded-full bg-brand p-1" alt=""><div><div class="text-2xl font-extrabold text-brand">Raskl</div><div class="text-xs text-muted">Finance for All · raskl.tn</div></div></div>
+    <div class="text-right text-sm"><div>Réf. <b>{{ ref }}</b></div><div>{{ now.strftime('%d/%m/%Y') }}</div></div>
+  </div>
+  <h1 class="text-center text-2xl font-bold mt-8 tracking-wide">ATTESTATION D'ACTIVITÉ</h1>
+  <p class="mt-8">La plateforme Raskl atteste que <b>{{ c.full_name }}</b>{% if c.id_doc_number %}, titulaire de la CIN n° <b>{{ c.id_doc_number[:2] }}•••{{ c.id_doc_number[-2:] }}</b>{% endif %}, résidant dans le gouvernorat de <b>{{ c.governorate }}</b>, exerce une activité de collecte de matières recyclables, tracée par des ventes confirmées auprès de points de collecte partenaires vérifiés.</p>
+  <table class="w-full mt-6 border border-line text-sm">
+    <thead class="bg-brand-50"><tr><th class="p-2 text-left">Mois</th>{% for m, a in monthly %}<th class="p-2">{{ m[5:] }}/{{ m[2:4] }}</th>{% endfor %}</tr></thead>
+    <tbody><tr><td class="p-2 font-semibold">Revenus vérifiés (DT)</td>{% for m, a in monthly %}<td class="p-2 text-center">{{ a|dt }}</td>{% endfor %}</tr></tbody>
+  </table>
+  <div class="grid grid-cols-3 gap-4 mt-6 text-center">
+    <div class="rounded-xl bg-brand-50 p-4"><div class="text-xs text-muted">Revenu mensuel moyen</div><div class="text-xl font-extrabold">{{ avg|dt }} DT</div></div>
+    <div class="rounded-xl bg-brand-50 p-4"><div class="text-xs text-muted">Mois actifs (6 derniers)</div><div class="text-xl font-extrabold">{{ res.active_months }}</div></div>
+    <div class="rounded-xl bg-brand-50 p-4"><div class="text-xs text-muted">Score Raskl (confiance)</div><div class="text-xl font-extrabold">{{ res.total }}/100 ({{ (res.confidence*100)|int }}%)</div></div>
+  </div>
+  <p class="mt-6 text-sm text-muted">Cette attestation est délivrée à <b>{{ partner.name }}</b> à la demande et avec le consentement explicite de l'intéressé(e). Elle ne constitue ni une décision de crédit ni une garantie. Les montants correspondent uniquement aux ventes confirmées par PIN ou téléphone et validées par le contrôle TrustAI.</p>
+  <div class="mt-10 flex items-end justify-between">
+    <div class="text-xs text-muted">Vérification: raskl.tn/verif/{{ ref }}</div>
+    <div class="text-center"><div class="w-40 h-16 border-b border-ink/40"></div><div class="text-xs mt-1">Raskl — Cachet électronique</div></div>
+  </div>
+</div>
+</body></html>

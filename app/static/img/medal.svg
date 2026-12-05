@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 175" preserveAspectRatio="xMidYMid slice"><defs></defs>
+<path d="M70 10 L96 74 L80 80 L52 16Z" fill="#16884A"/><path d="M130 10 L104 74 L120 80 L148 16Z" fill="#0F6B3A"/>
+<circle cx="100" cy="112" r="50" fill="#E3A008"/><circle cx="100" cy="112" r="42" fill="#F2B705"/>
+<circle cx="100" cy="112" r="34" fill="#FFD54F"/>
+<path d="M100 88 l7.6 15.4 17 2.5-12.3 12 2.9 16.9L100 126.8l-15.2 8 2.9-16.9-12.3-12 17-2.5z" fill="#E3A008"/>
+<g fill="#FFE9A8"><circle cx="40" cy="60" r="4"/><circle cx="166" cy="54" r="3"/><circle cx="160" cy="150" r="4"/>
+<circle cx="34" cy="146" r="3"/></g></svg>

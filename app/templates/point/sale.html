@@ -1,0 +1,154 @@
+{% extends "base_admin.html" %}
+{% from "partials/pin_modal.html" import pin_modal with context %}
+{% block title %}Ticket #{{ sale.id }} — Raskl{% endblock %}
+{% block content %}
+{% set mat_style = {'plastic':('#E8F3FC','#2F6DB5'),'metal':('#EEF0F3','#4B5563'),'cardboard':('#F6EBDD','#8A5A2B'),'glass':('#E6F5E4','#2E8B47')} %}
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h1 class="text-2xl font-bold flex items-center gap-2">{{ icon('scale','w-6 h-6 text-brand') }} Ticket #{{ sale.id }}</h1>
+    <ol class="mt-2 flex items-center gap-2 text-sm">
+      {% for label, st in [('1. Barbech w wazn','draft'),('2. Confirmation PIN','pending_confirmation'),('3. Reçu','done')] %}
+      <li class="chip px-3 py-1 {{ 'bg-brand text-white' if sale.status == st else 'bg-white border border-line text-muted' }}">{{ label }}</li>
+      {% endfor %}
+    </ol>
+  </div>
+  <form method="post" action="/p/sale/{{ sale.id }}/cancel" onsubmit="return confirm('Tbattel el ticket?')">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-soft h-10 px-4 text-sm text-danger">{{ icon('x','w-4 h-4') }} Battel</button>
+  </form>
+</div>
+
+{% if sale.status == 'draft' %}
+<div class="mt-5 grid xl:grid-cols-12 gap-5">
+  {# ---------- 1. participants ---------- #}
+  <section class="xl:col-span-4 card p-5">
+    <h2 class="font-bold flex items-center gap-2">{{ icon('users','w-5 h-5 text-brand') }} Barbecha <span class="text-muted font-normal text-sm">({{ sale.participants|length }}/2)</span></h2>
+    <div class="mt-3 space-y-2">
+      {% for p in sale.participants %}{% set u = people[p.collector_id] %}
+      <div class="rounded-xl border border-line p-3 flex items-center gap-3">
+        <span class="w-11 h-11 rounded-full bg-brand-600 text-white grid place-items-center font-bold">{{ u.first_name[:1] }}</span>
+        <div class="flex-1 min-w-0"><b class="block truncate">{{ u.full_name }}</b>
+          <span class="text-xs text-muted">{{ u.active_card.code if u.active_card else u.phone }} · {{ u.level|capitalize }} · {{ p.share_pct }} %</span></div>
+        <form method="post" action="/p/sale/{{ sale.id }}/remove-participant"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="collector_id" value="{{ u.id }}"><button class="text-muted hover:text-danger" aria-label="Na77i">{{ icon('x','w-5 h-5') }}</button></form>
+      </div>
+      {% endfor %}
+    </div>
+    {% if sale.participants|length < 2 %}
+    <form method="post" action="/p/sale/{{ sale.id }}/participant" class="mt-4 space-y-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label class="label">{{ 'Zid barbech' if not sale.participants else 'Jam3a m3a sa7bek? (duo 50/50)' }}</label>
+      <div class="flex gap-2">
+        <input id="pid" name="identifier" required class="field" placeholder="Code carte, telifoun walla esm" autocomplete="off"
+               hx-get="/p/collectors/search" hx-trigger="keyup changed delay:300ms" hx-target="#search-res">
+        <button type="button" class="btn btn-soft px-3 shrink-0" onclick="raskQr.open('pid', true)" title="Scan QR">{{ icon('qr','w-5 h-5') }}</button>
+      </div>
+      <div id="search-res"></div>
+      <button class="btn btn-green w-full h-11">{{ icon('plus','w-4 h-4') }} Zid</button>
+    </form>
+    <a href="/p/collectors/new?next={{ sale.id }}" class="mt-3 btn btn-outline w-full h-11 text-sm">{{ icon('user','w-4 h-4') }} Barbech jdid? Sajjlou tawa</a>
+    {% endif %}
+  </section>
+
+  {# ---------- 2. weighing ---------- #}
+  <section class="xl:col-span-5 card p-5" x-data="{mat: {{ mats[0].id }}, kg: ''}">
+    <h2 class="font-bold flex items-center gap-2">{{ icon('scale','w-5 h-5 text-brand') }} Wazn par matière</h2>
+    <form method="post" action="/p/sale/{{ sale.id }}/item" enctype="multipart/form-data" class="mt-3 space-y-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="material_id" :value="mat">
+      <div class="grid grid-cols-2 gap-2">
+        {% for m in mats %}{% set c = mat_style[m.code] %}
+        <button type="button" @click="mat={{ m.id }}" class="rounded-2xl border-2 p-3 text-left transition"
+                :class="mat==={{ m.id }} ? 'border-brand-600 ring-4 ring-brand-600/10' : 'border-line'" style="background: {{ c[0] }}">
+          <span class="flex items-center gap-2 font-bold" style="color: {{ c[1] }}">{{ icon('recycle','w-5 h-5') }} {{ m.name_darija }}</span>
+          <span class="text-xs text-muted">{{ prices.get(m.id, 0)|dt }} DT / kg · {{ m.eco_points_per_kg }} pts éco</span>
+        </button>
+        {% endfor %}
+      </div>
+      <div class="grid grid-cols-[1fr_auto] gap-2">
+        <div class="relative"><input name="kg" x-model="kg" required inputmode="decimal" class="field text-2xl font-bold !pr-12" placeholder="0.0">
+          <span class="absolute right-4 top-1/2 -translate-y-1/2 text-muted font-semibold">kg</span></div>
+        <label class="btn btn-soft px-4 cursor-pointer" title="Photo">{{ icon('plus','w-4 h-4') }} Photo<input type="file" name="photo" accept="image/*" capture="environment" class="hidden"></label>
+      </div>
+      <button class="btn btn-green w-full h-12">{{ icon('plus','w-4 h-4') }} Zid lel ticket</button>
+    </form>
+
+    <table class="mt-5 w-full text-sm">
+      <thead><tr class="text-muted text-left border-b border-line"><th class="py-2">Matière</th><th>Wazn</th><th>Soum</th><th class="text-right">Montant</th><th></th></tr></thead>
+      <tbody>
+        {% for it in sale.items %}
+        <tr class="border-b border-line">
+          <td class="py-2.5 font-medium">{{ mat_by_id[it.material_id].name_darija }} {% if it.photo_path %}<a href="{{ it.photo_path }}" target="_blank" class="text-brand">📷</a>{% endif %}</td>
+          <td>{{ it.weight_g|kg }} kg</td><td>{{ it.price_per_kg_millimes|dt }}</td><td class="text-right font-semibold">{{ it.amount_millimes|dt }}</td>
+          <td class="text-right"><form method="post" action="/p/sale/{{ sale.id }}/remove-item"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="item_id" value="{{ it.id }}"><button class="text-muted hover:text-danger">{{ icon('x','w-4 h-4') }}</button></form></td>
+        </tr>
+        {% else %}<tr><td colspan="5" class="py-6 text-center text-muted">A5tar matière w ekteb el wazn.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  {# ---------- 3. ticket ---------- #}
+  <section class="xl:col-span-3 card p-5 h-fit xl:sticky xl:top-5">
+    <h2 class="font-bold">Ticket</h2>
+    <div class="mt-3 text-sm space-y-1">
+      <div class="flex justify-between"><span class="text-muted">Wazn total</span><b>{{ (sale.items|sum(attribute='weight_g'))|kg }} kg</b></div>
+      {% if sale.participants|length == 2 %}<div class="flex justify-between"><span class="text-muted">Partage</span><b>50 / 50</b></div>{% endif %}
+    </div>
+    <div class="mt-4 rounded-2xl bg-brand-50 p-4 text-center"><div class="text-sm text-muted">Total</div><div class="text-4xl font-extrabold text-brand">{{ sale.total_millimes|dt }}<span class="text-lg"> DT</span></div></div>
+    <form method="post" action="/p/sale/{{ sale.id }}/submit" class="mt-4 space-y-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <p class="label">Khlas</p>
+      <div class="grid grid-cols-2 gap-2">
+        {% for v, l, ic in [('wallet','Wallet','wallet'),('cash','Cash','cash')] %}
+        <label class="cursor-pointer"><input type="radio" name="payment_method" value="{{ v }}" class="peer sr-only" {{ 'checked' if loop.first }}>
+          <span class="flex flex-col items-center gap-1 rounded-xl border-2 border-line p-3 peer-checked:border-brand-600 peer-checked:bg-brand-50 font-semibold text-sm">{{ icon(ic,'w-5 h-5') }}{{ l }}</span></label>
+        {% endfor %}
+      </div>
+      <button class="btn btn-green w-full h-14 text-base" {{ 'disabled' if not sale.items or not sale.participants }}>{{ icon('lock','w-5 h-5') }} Confirmation PIN</button>
+      <p class="text-xs text-muted">TrustAI ychouf el ticket (wazn, historique, soum) 9bal el confirmation.</p>
+    </form>
+  </section>
+</div>
+
+{% elif sale.status == 'pending_confirmation' %}
+{% set done = sale.participants|selectattr('confirmed')|list|length %}
+<div hx-get="/p/sale/{{ sale.id }}/status?done={{ done }}" hx-trigger="every 3s"></div>
+<div class="mt-5 grid lg:grid-cols-3 gap-5">
+  <section class="lg:col-span-2 space-y-4">
+    {% if sale.risk_level in ('medium','high') %}
+    <div class="rounded-2xl p-5 {{ 'bg-danger/10 border border-danger/30' if sale.risk_level == 'high' else 'bg-[#FFF8E1] border border-gold/40' }}">
+      <b class="{{ 'text-danger' if sale.risk_level == 'high' else 'text-[#9A6E00]' }} flex items-center gap-2">{{ icon('shield','w-5 h-5') }} TrustAI: risque {{ 'élevé — vérification humaine' if sale.risk_level == 'high' else 'moyen — points en attente' }}</b>
+      <ul class="mt-2 text-sm list-disc ml-5">{% for r in sale.risk_reasons or [] %}<li>{{ r }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    {% for p in sale.participants %}{% set u = people[p.collector_id] %}
+    <div class="card p-5 flex flex-wrap items-center gap-4">
+      <span class="w-14 h-14 rounded-full grid place-items-center text-xl font-bold {{ 'bg-brand text-white' if p.confirmed else 'bg-brand-100 text-brand' }}">{{ icon('check','w-7 h-7',3) if p.confirmed else u.first_name[:1] }}</span>
+      <div class="flex-1 min-w-0">
+        <b class="text-lg">{{ u.full_name }}</b>
+        <div class="text-sm text-muted">Nasibou: {{ (sale.total_millimes * p.share_pct // 100)|dt }} DT ({{ p.share_pct }} %)</div>
+        {% if p.confirmed %}<div class="text-sm text-brand font-medium">✓ Akked {{ 'bel PIN 3and el point' if p.confirm_method == 'pin' else 'men telifounou' }}</div>
+        {% elif u.phone %}<div class="text-xs text-muted">Ynajjem yakked men telifounou zeda (testanna...)</div>{% endif %}
+      </div>
+      {% if not p.confirmed %}
+      <form method="post" action="/p/sale/{{ sale.id }}/confirm" class="w-full sm:w-auto">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="collector_id" value="{{ u.id }}">
+        {{ pin_modal(icon('lock','w-4 h-4') ~ ' PIN mta3 ' ~ u.first_name, 'btn btn-green h-12 px-6 w-full', sub=u.full_name ~ ' yekteb el PIN mte3ou bidou. Ma tchoufch!') }}
+      </form>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </section>
+  <section class="card p-5 h-fit" x-data>
+    <h2 class="font-bold">Ticket — a9ra lel barbech</h2>
+    <ul class="mt-3 text-sm space-y-1.5" id="ticket-text">
+      {% for it in sale.items %}<li class="flex justify-between"><span>{{ mat_by_id[it.material_id].name_darija }} {{ it.weight_g|kg }} kg</span><b>{{ it.amount_millimes|dt }} DT</b></li>{% endfor %}
+    </ul>
+    <div class="mt-3 pt-3 border-t border-line flex justify-between text-lg"><span>Total</span><b class="text-brand">{{ sale.total_millimes|dt }} DT</b></div>
+    <div class="mt-1 text-sm text-muted">Khlas: {{ 'Wallet' if sale.payment_method == 'wallet' else 'Cash' }}</div>
+    <button class="mt-4 btn btn-soft w-full h-11" @click="raskl.say('{% for it in sale.items %}{{ mat_by_id[it.material_id].name_darija }} {{ it.weight_g|kg }} kilo, {% endfor %} total {{ sale.total_millimes|dt }} dinar')">{{ icon('volume','w-4 h-4') }} A9ra el ticket bel sout</button>
+  </section>
+</div>
+{% endif %}
+{% include "point/_qr_modal.html" %}
+{% endblock %}

@@ -1,0 +1,36 @@
+# --- Web ---
+fastapi>=0.115
+uvicorn[standard]>=0.30
+jinja2>=3.1
+python-multipart>=0.0.9      # forms + photo uploads
+itsdangerous>=2.2            # signed session cookie (SessionMiddleware)
+pydantic>=2.7
+pydantic-settings>=2.3
+python-dotenv>=1.0
+
+# --- Database ---
+sqlalchemy>=2.0
+alembic>=1.13                # optional: migrations (create_all is enough for the hackathon)
+
+# --- Security ---
+bcrypt>=4.1                  # PIN + password hashing
+
+# --- Cards / QR / images ---
+qrcode[pil]>=7.4
+pillow>=10.3
+
+# --- AI / data ---
+numpy>=1.26
+pandas>=2.2
+scikit-learn>=1.5            # intent classifier, Isolation Forest, forecast
+joblib>=1.4
+rapidfuzz>=3.9               # fuzzy matching of darija words (materials, providers)
+faker>=25.0                  # synthetic collectors / transactions
+
+# --- Tests ---
+pytest>=8.2
+httpx>=0.27                  # FastAPI TestClient
+
+# --- Optional (uncomment if needed) ---
+# faster-whisper>=1.0        # server-side speech-to-text if the browser's isn't good enough
+# anthropic>=0.40            # LLM fallback for low-confidence voice requests

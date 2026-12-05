@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="{{ 'ar' if lang == 'ar' else ('fr' if lang == 'fr' else 'aeb-Latn') }}" dir="{{ dir }}">
+<head>
+  {% include "_head.html" %}
+  <title>{% block title %}{{ t('nav_login') }} — Raskl{% endblock %}</title>
+</head>
+<body class="min-h-screen bg-brand-50" hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'>
+{% include "partials/flash.html" %}
+<div class="min-h-screen grid lg:grid-cols-[0.8fr_1.2fr]">
+
+  {# left: green panel with illustration + slogan #}
+  <aside class="hidden lg:flex relative overflow-hidden bg-brand text-white flex-col p-10 xl:p-14">
+    <div class="absolute -right-24 -top-24 w-80 h-80 rounded-full bg-white/5"></div>
+    <div class="absolute -left-16 bottom-24 w-64 h-64 rounded-full bg-lime-brand/10"></div>
+    <a href="/" class="relative flex items-center gap-3">
+      <img src="/static/img/logo.svg" class="w-11 h-11" alt="">
+      <span class="text-3xl font-extrabold tracking-tight">Raskl</span>
+    </a>
+    <div class="relative mt-10">
+      <h1 class="text-4xl xl:text-5xl font-extrabold leading-tight">Kol bi3a<br>tebni <span class="text-lime-brand">mosta9bel</span>.</h1>
+      <p class="mt-4 text-white/80 max-w-md">{{ t('slogan') }} — wallet, tawfir, assurance w crédit, b telifoun walla b carte.</p>
+    </div>
+    <div class="relative mt-auto pt-10">
+      <div class="relative rounded-3xl overflow-hidden border-4 border-white/20 aspect-[16/10] max-w-lg">
+        <img src="/static/img/banner.svg" class="w-full h-full object-cover" alt="">
+      </div>
+      <div class="absolute -top-4 right-6 xl:right-16 bg-white text-ink rounded-2xl shadow-xl px-4 py-3 flex items-center gap-3 float">
+        <span class="icon-circle w-10 h-10">{{ icon('shield','w-5 h-5') }}</span>
+        <div class="text-sm"><b>PIN</b> · données b consentement</div>
+      </div>
+    </div>
+  </aside>
+
+  {# right: form card #}
+  <main class="flex flex-col">
+    <div class="flex items-center justify-between px-5 sm:px-10 h-20">
+      <a href="/" class="flex items-center gap-2 text-sm font-medium text-muted hover:text-brand">{{ icon('arrow-left','w-4 h-4') }} {{ t('nav_home') }}</a>
+      <a href="/" class="lg:hidden flex items-center gap-2"><span class="w-9 h-9 rounded-full bg-brand grid place-items-center"><img src="/static/img/logo.svg" class="w-7 h-7" alt=""></span><b class="text-brand text-xl">Raskl</b></a>
+      <div class="flex items-center gap-1 text-xs">
+        {% for code, label in [('darija','Darija'),('fr','FR'),('ar','ع')] %}
+        <a href="/lang/{{ code }}" class="px-2 py-1 rounded-lg {{ 'bg-brand text-white' if lang == code else 'text-muted hover:bg-white' }}">{{ label }}</a>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="flex-1 flex items-start sm:items-center justify-center px-4 sm:px-10 pb-10">
+      <div class="w-full max-w-[720px]">{% block card %}{% endblock %}</div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

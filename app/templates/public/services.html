@@ -1,0 +1,31 @@
+{% extends "base_public.html" %}
+{% block title %}{{ t('nav_services') }} — Raskl{% endblock %}
+{% block content %}
+<section class="bg-brand-50">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-16 text-center">
+    <span class="chip bg-white text-brand border border-line">{{ icon('sparkles','w-3.5 h-3.5') }} {{ t('nav_services') }}</span>
+    <h1 class="mt-3 text-4xl font-extrabold">Khadamet Raskl</h1>
+    <p class="mt-3 text-muted max-w-2xl mx-auto">Kol khedma tebda men preuve: el bi3 m2akked, tracé w recoupé. Partenaires agréés y9addmou el flous, Raskl yjib el preuve.</p>
+  </div>
+</section>
+<section class="max-w-5xl mx-auto px-4 sm:px-6 py-16 space-y-6">
+  {% for ic, title, text, guard in [
+    ('wallet','Wallet Flousi','A9bedh, ab3ath, os7ob, khalles factouret STEG, SONEDE w telifoun, recharge w tawfir l hadaf. Kol 3amaliya fiha flous tetlob el PIN.','Compte de paiement niveau 1 m3a partenaire (plafond 1 500 DT, circulaire BCT 2026-10).'),
+    ('check-circle','Preuve de revenu w score','Score 3la 100 mfassar: nachat (35), wallet (25), fiabilité (25), engagements (15). Donnée ma famech = « inconnue », mouch négative.','El no9at, el kilos w el parrainage ma ydkhlouch f score. Décision el crédit dima insen.'),
+    ('piggy','Tawfir w coach','A5tar hadaf: el coach y7seb 9addech twaffer kol chhar. Ex: charrette b 400 DT, 50 DT fel chhar = 8 chhour.','El coach y9ollek 9bal ay crédit el mensualité elli tnajjem t7ammelha.'),
+    ('shield','Assurance mte3i','Chwaya millimes 3la kol kilo (ex. 5 millimes × 600 kg = 3 DT fel chhar) yekhlsou assurance accident.','Assureur agréé, accord mte3ek, el montant yban 3al ticket.'),
+    ('coins','Tasbi9a','L\'IA tet9adder dakhlek el jem3a jeya w t9addemlek avance sghira (ex. 25 DT max), titkhallas 20 % men kol bi3a.','Microfinance, mouch Raskl. 3 chhour historique, avance we7da bark, el coût yban 9bal.'),
+    ('map-pin','Win nal9a akther?','Kharita mta3 el zones w el wa9t elli fihom karton w plastique akther (aswe9, 9hawi, a3rass).','Données mjam3a par zone, bla suivi des personnes. Blayes khatra mna77yin.'),
+    ('qr','Carte QR bla telifoun','El point y7allek compte w ya3tik carte: code (B-10452), QR, niveau. Tadhya3? Tetbaddel w el historique yo93ed.','El QR fih ken el identifiant. Ma ta3ti el PIN l 7ad.'),
+  ] %}
+  <div class="card p-7 flex flex-col sm:flex-row gap-6">
+    <span class="icon-circle w-16 h-16 shrink-0">{{ icon(ic,'w-8 h-8') }}</span>
+    <div>
+      <h2 class="text-xl font-semibold">{{ title }}</h2>
+      <p class="mt-2 text-muted leading-relaxed">{{ text }}</p>
+      <p class="mt-3 text-sm flex items-start gap-2 text-brand">{{ icon('shield','w-4 h-4 mt-0.5 shrink-0') }} {{ guard }}</p>
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% endblock %}

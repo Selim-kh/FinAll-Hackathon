@@ -1,0 +1,42 @@
+{% extends "base_admin.html" %}
+{% block title %}Reçu #{{ sale.id }} — Raskl{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto">
+  {% if sale.status == 'confirmed' %}
+  <div class="no-print rounded-2xl bg-brand-100 text-brand p-4 flex items-center gap-3 mb-4"><span class="w-9 h-9 rounded-full bg-brand text-white grid place-items-center">{{ icon('check','w-5 h-5',3) }}</span><b>Bi3a m2akda w mkhalsa!</b></div>
+  {% elif sale.status == 'flagged' %}
+  <div class="no-print rounded-2xl bg-danger/10 text-danger p-4 mb-4"><b>{{ icon('shield','w-4 h-4 inline') }} En vérification TrustAI.</b> Ma tkhallsouch tawa: admin Raskl ychouf el vente.</div>
+  {% elif sale.status == 'rejected' %}
+  <div class="no-print rounded-2xl bg-line p-4 mb-4"><b>Ticket batel / rejeté.</b></div>
+  {% endif %}
+
+  <div class="card p-6 font-mono text-sm" id="receipt">
+    <div class="text-center font-sans">
+      <img src="/static/img/logo.svg" class="w-12 h-12 mx-auto rounded-full bg-brand p-1" alt="">
+      <div class="font-bold text-lg mt-1">{{ point.name }}</div>
+      <div class="text-xs text-muted">{{ point.governorate }} · Reçu #{{ sale.id }}</div>
+      <div class="text-xs text-muted">{{ (sale.confirmed_at or sale.created_at).strftime('%d/%m/%Y %H:%M') }}</div>
+    </div>
+    <div class="my-4 border-t border-dashed border-line"></div>
+    {% for it in sale.items %}
+    <div class="flex justify-between"><span>{{ mats[it.material_id].name_fr }} {{ it.weight_g|kg }}kg × {{ it.price_per_kg_millimes|dt }}</span><span>{{ it.amount_millimes|dt }}</span></div>
+    {% endfor %}
+    <div class="my-3 border-t border-dashed border-line"></div>
+    <div class="flex justify-between font-bold text-base"><span>TOTAL</span><span>{{ sale.total_millimes|dt }} DT</span></div>
+    <div class="flex justify-between text-muted"><span>Paiement</span><span>{{ 'Wallet (simulé)' if sale.payment_method == 'wallet' else 'Espèces' }}</span></div>
+    {% for p in sale.participants %}{% set u = people[p.collector_id] %}
+    <div class="flex justify-between text-muted"><span>{{ u.full_name }} ({{ p.share_pct }}%)</span><span>{{ (sale.total_millimes * p.share_pct // 100)|dt }}</span></div>
+    {% if u.insurance_opt_in and sale.payment_method == 'wallet' %}<div class="flex justify-between text-muted text-xs"><span>  dont assurance/kg</span><span>-{{ (insurance * p.share_pct // 100)|dt }}</span></div>{% endif %}
+    {% endfor %}
+    <div class="my-3 border-t border-dashed border-line"></div>
+    <div class="flex items-center gap-3 font-sans">
+      <img src="{{ qr }}" class="w-24 h-24" alt="QR reçu">
+      <div class="text-xs text-muted">Confirmation: {% for p in sale.participants %}{{ 'PIN' if p.confirm_method == 'pin' else 'téléphone' }}{{ ', ' if not loop.last }}{% endfor %}<br>Risque TrustAI: {{ sale.risk_level }}<br>Vente tracée — preuve de revenu.</div>
+    </div>
+  </div>
+  <div class="mt-4 grid grid-cols-2 gap-3 no-print">
+    <button onclick="window.print()" class="btn btn-soft h-12">{{ icon('bill','w-4 h-4') }} Imprimer</button>
+    <a href="/p#vente" class="btn btn-green h-12">{{ icon('plus','w-4 h-4') }} Bi3a jdida</a>
+  </div>
+</div>
+{% endblock %}

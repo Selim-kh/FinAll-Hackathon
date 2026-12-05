@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="{{ 'ar' if lang == 'ar' else ('fr' if lang == 'fr' else 'aeb-Latn') }}" dir="{{ dir }}">
+<head>
+  {% include "_head.html" %}
+  <title>{% block title %}Raskl{% endblock %}</title>
+  {% block head %}{% endblock %}
+</head>
+<body class="bg-[#F3F8F4] min-h-screen" hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}' x-data>
+{% set menus = {
+  'point': [('home','/p','home','Dashboard'),('sale','/p#vente','scale','Bi3a jdida'),('new','/p/collectors/new','user','Sajjel barbech'),('collectors','/p/collectors','users','Barbecha & cartes'),('prices','/p/prices','coins','Tarifet'),('history','/p/history','bill','Historique')],
+  'admin': [('home','/admin','bar-chart','KPIs'),('fraud','/admin/fraud','shield','TrustAI'),('points','/admin/points','store','Points'),('users','/admin/users','users','Utilisateurs'),('gov','/admin/governorates','trophy','Wileyet'),('campaigns','/admin/campaigns','sparkles','Campagnes'),('audit','/admin/audit','bill','Audit')],
+  'partner': [('home','/partner','users','Profils'),('portfolio','/partner/portfolio','bar-chart','Portefeuille')],
+} %}
+{% set space = {'point':'Point de collecte','admin':'Admin Raskl','partner':'Partenaire'}[user.role] %}
+<header class="bg-gradient-to-r from-[#0F6B3A] to-[#0B5530] text-white no-print">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-3">
+    <a href="/" class="flex items-center gap-2"><img src="/static/img/logo.svg" class="w-9 h-9" alt=""><b class="text-xl">Raskl</b></a>
+    <span class="chip bg-white/15 text-white">{{ space }}</span>
+    <div class="ml-auto flex items-center gap-3 text-sm">
+      <span class="hidden sm:flex items-center gap-2"><span class="w-8 h-8 rounded-full bg-white/20 grid place-items-center font-bold">{{ user.first_name[:1] }}</span>{{ user.full_name }}</span>
+      <form method="post" action="/auth/logout"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn bg-white/15 hover:bg-white/25 h-9 px-3 text-sm">{{ icon('logout','w-4 h-4') }} {{ t('nav_logout') }}</button></form>
+    </div>
+  </div>
+  <nav class="max-w-7xl mx-auto px-2 sm:px-4 flex gap-1 overflow-x-auto">
+    {% for key, href, ic, label in menus[user.role] %}
+    <a href="{{ href }}" class="flex items-center gap-2 px-4 py-3 text-sm font-medium whitespace-nowrap rounded-t-xl transition
+       {{ 'bg-[#F3F8F4] text-brand' if nav == key else 'text-white/85 hover:bg-white/10' }}">{{ icon(ic,'w-4 h-4') }} {{ label }}</a>
+    {% endfor %}
+  </nav>
+</header>
+{% include "partials/flash.html" %}
+<main class="max-w-7xl mx-auto px-4 sm:px-6 py-7">{% block content %}{% endblock %}</main>
+</body>
+</html>

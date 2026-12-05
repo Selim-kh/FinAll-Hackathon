@@ -1,0 +1,45 @@
+{#
+  PIN keypad. Usage:
+  {% from "partials/pin_keypad.html" import keypad %}
+  {{ keypad(confirm=False) }}   -> posts "pin"
+  {{ keypad(confirm=True) }}    -> posts "pin" and "pin_confirm"
+  The enclosing form needs a submit button with x-ref="submit" inside this component (rendered here).
+#}
+{% macro keypad(confirm=False, submit_label='', title='', title2='') %}
+<div x-data="pinPad({confirm: {{ 'true' if confirm else 'false' }}})" @keydown.window="key($event)" class="select-none">
+  <input type="hidden" name="pin" :value="pin">
+  {% if confirm %}<input type="hidden" name="pin_confirm" :value="pin1">{% endif %}
+
+  {% if title %}
+  <div class="text-center mb-3">
+    <div class="font-semibold" x-show="phase === 1">{{ title }}</div>
+    {% if confirm %}<div class="font-semibold" x-show="phase === 2" x-cloak>{{ title2 }}</div>{% endif %}
+  </div>
+  {% endif %}
+
+  <div class="flex justify-center gap-3 mb-5" aria-live="polite">
+    <template x-for="i in max"><span class="dot" :class="current.length >= i && 'on'" :style="i > min && current.length < i ? 'opacity:.35' : ''"></span></template>
+  </div>
+
+  <div class="grid grid-cols-3 gap-3 max-w-[300px] mx-auto">
+    <template x-for="d in [1,2,3,4,5,6,7,8,9]">
+      <button type="button" class="key" @click="press(d)" x-text="d"></button>
+    </template>
+    <button type="button" class="key !text-sm text-muted" @click="clear()">{{ t('pin_clear') }}</button>
+    <button type="button" class="key" @click="press(0)">0</button>
+    <button type="button" class="key grid place-items-center text-muted" @click="back()" aria-label="Fasa5">{{ icon('backspace','w-6 h-6') }}</button>
+  </div>
+
+  <div class="mt-6 flex gap-3">
+    {% if confirm %}
+    <button type="button" x-show="phase === 2" x-cloak class="btn btn-soft h-14 px-4" @click="restart()">{{ icon('arrow-left','w-4 h-4') }}</button>
+    <button type="button" x-show="phase === 1" class="btn btn-green h-14 flex-1 text-base disabled:opacity-40" :disabled="!ready" @click="next()">{{ t('f_continue') }} {{ icon('arrow-right','w-4 h-4') }}</button>
+    <button type="submit" x-ref="submit" x-show="phase === 2" x-cloak class="btn btn-green h-14 flex-1 text-base disabled:opacity-40" :disabled="!ready">
+      {{ icon('lock','w-5 h-5') }} {{ submit_label or t('pin_submit') }}</button>
+    {% else %}
+    <button type="submit" x-ref="submit" class="btn btn-green h-14 flex-1 text-base disabled:opacity-40" :disabled="!ready">
+      {{ icon('lock','w-5 h-5') }} {{ submit_label or t('login_submit') }}</button>
+    {% endif %}
+  </div>
+</div>
+{% endmacro %}

@@ -1,0 +1,67 @@
+{% extends "base_admin.html" %}
+{% block title %}Admin — Raskl{% endblock %}
+{% block head %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div><h1 class="text-2xl font-bold">Tableau de bord Raskl</h1><p class="text-muted text-sm">Impact financier + environnemental · 30 derniers jours</p></div>
+  {% if kpi.alerts %}<a href="/admin/fraud" class="btn h-11 bg-danger text-white">{{ icon('shield','w-4 h-4') }} {{ kpi.alerts }} alerte(s) TrustAI</a>{% endif %}
+</div>
+
+<div class="mt-5 grid grid-cols-2 lg:grid-cols-4 gap-4">
+  {% for l, v, sub, ic, col in [
+    ('Barbecha', kpi.collectors, kpi.active ~ ' actifs (30j)', 'users', 'bg-brand-100 text-brand'),
+    ('Volume tracé', kpi.dt30|dt ~ ' DT', kpi.sales30 ~ ' ventes confirmées', 'trending-up', 'bg-brand-100 text-brand'),
+    ('Matière recyclée', '%.0f'|format(kpi.kg30) ~ ' kg', 'détournée des décharges', 'recycle', 'bg-lime-brand/40 text-brand'),
+    ('Épargne wallets', kpi.wallet|dt ~ ' DT', kpi.consents ~ ' consentements partenaires', 'wallet', 'bg-gold/30 text-[#7A5600]'),
+  ] %}
+  <div class="card p-5">
+    <div class="flex items-center justify-between"><span class="text-sm text-muted">{{ l }}</span><span class="w-9 h-9 rounded-xl grid place-items-center {{ col }}">{{ icon(ic,'w-5 h-5') }}</span></div>
+    <div class="text-2xl font-extrabold mt-2">{{ v }}</div><div class="text-xs text-muted mt-1">{{ sub }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="mt-5 grid lg:grid-cols-3 gap-5">
+  <div class="card p-5 lg:col-span-2"><div class="flex justify-between"><b>Volume journalier (DT)</b><span class="text-xs text-muted">14 jours</span></div><canvas id="perday" height="110"></canvas></div>
+  <div class="card p-5"><b>kg par matière</b><canvas id="mats" height="200"></canvas></div>
+</div>
+
+<div class="mt-5 grid lg:grid-cols-3 gap-5">
+  <div class="card p-5">
+    <div class="flex items-center justify-between"><b>TrustAI</b><a class="text-brand text-sm font-semibold" href="/admin/fraud">File →</a></div>
+    <div class="mt-3 grid grid-cols-3 gap-2 text-center">
+      {% for k, l, c in [('low','Faible','bg-brand-100 text-brand'),('medium','Moyen','bg-gold/30'),('high','Élevé','bg-danger/10 text-danger')] %}
+      <div class="rounded-xl p-3 {{ c }}"><div class="text-xl font-bold">{{ risk.get(k, 0) }}</div><div class="text-xs">{{ l }}</div></div>{% endfor %}
+    </div>
+    <div class="mt-4 space-y-2">
+    {% for a in alerts %}<a href="/admin/fraud" class="flex items-center gap-3 rounded-xl border border-line p-2.5 hover:bg-brand-50 text-sm">
+      <span class="w-2 h-2 rounded-full {{ 'bg-danger' if a.risk_level == 'high' else 'bg-gold' }}"></span>
+      <span class="flex-1">Vente #{{ a.sale_id }} · {{ (a.reasons or ['—'])[0] }}</span>{% if a.status == 'contested' %}<span class="chip bg-gold/30">contestée</span>{% endif %}</a>
+    {% else %}<p class="text-sm text-muted">Ma fama 7atta alerte. ✓</p>{% endfor %}
+    </div>
+  </div>
+  <div class="card p-5">
+    <div class="flex items-center justify-between"><b>Top points (30j)</b><a class="text-brand text-sm font-semibold" href="/admin/points">{{ kpi.points }} vérifiés{% if kpi.points_pending %} · <span class="text-danger">{{ kpi.points_pending }} en attente</span>{% endif %}</a></div>
+    <div class="mt-3 space-y-3">
+    {% set mx = (top_points|map(attribute=1)|max) if top_points else 1 %}
+    {% for name, dtv, n in top_points %}
+      <div><div class="flex justify-between text-sm"><span>{{ name }}</span><b>{{ dtv|dt }} DT</b></div>
+      <div class="h-2 rounded-full bg-line mt-1"><div class="h-2 rounded-full bg-brand" style="width: {{ (dtv / mx * 100)|round }}%"></div></div><div class="text-xs text-muted">{{ n }} ventes</div></div>
+    {% else %}<p class="text-sm text-muted">Mazel.</p>{% endfor %}
+    </div>
+  </div>
+  <div class="card p-5">
+    <div class="flex items-center justify-between"><b>Défi des wileyet</b><a class="text-brand text-sm font-semibold" href="/admin/governorates">Classement →</a></div>
+    <div class="mt-3 space-y-2">
+    {% for r in ranking %}<div class="flex items-center gap-3"><span class="w-7 h-7 rounded-full grid place-items-center text-sm font-bold {{ ['bg-gold','bg-[#D9DEE3]','bg-[#E8B27A]'][r.rank-1] if r.rank <= 3 else 'bg-line' }}">{{ r.rank }}</span><span class="flex-1">{{ r.name }}</span><b>{{ r.score }}</b></div>
+    {% else %}<p class="text-sm text-muted">Mazel data had chhar.</p>{% endfor %}
+    </div>
+    <div class="mt-4 rounded-xl bg-brand-50 p-3 text-xs text-muted">{{ icon('mic','w-4 h-4 inline') }} Assistant vocal: {{ kpi.voice }} demandes · {{ ((kpi.voice_ok / kpi.voice * 100) if kpi.voice else 0)|round|int }}% comprises</div>
+  </div>
+</div>
+<script>
+Chart.defaults.font.family = 'Poppins';
+new Chart(document.getElementById('perday'), {type:'line', data:{labels:{{ days|tojson }}, datasets:[{data:{{ per_day|tojson }}, borderColor:'#0F6B3A', backgroundColor:'rgba(15,107,58,.12)', fill:true, tension:.35, pointRadius:3}]}, options:{plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true, grid:{color:'#eef2ef'}}, x:{grid:{display:false}}}}});
+new Chart(document.getElementById('mats'), {type:'doughnut', data:{labels:{{ by_mat|map(attribute=0)|list|tojson }}, datasets:[{data:{{ by_mat|map(attribute=1)|list|tojson }}, backgroundColor:['#0F6B3A','#8BC34A','#F5B700','#5A8F73']}]}, options:{cutout:'65%', plugins:{legend:{position:'bottom'}}}});
+</script>
+{% endblock %}

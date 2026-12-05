@@ -1,0 +1,46 @@
+{% extends "base_app.html" %}
+{% block title %}Jib sa7bek — Raskl{% endblock %}
+{% block content %}
+<div class="grid xl:grid-cols-3 gap-5">
+  <section class="xl:col-span-2 card p-6" x-data="{copied:''}">
+    <div class="flex items-center gap-5">
+      <img src="/static/img/referral.svg" class="w-36 shrink-0 hidden sm:block" alt="">
+      <div>
+        <h1 class="text-2xl font-bold">Jib sa7bek</h1>
+        <p class="text-muted mt-1">Sa7bek ysajjel b code mte3ek. Ba3d awel bi3a m2akda mte3ou: <b class="text-ink">enti +50</b>, <b class="text-ink">houwa +20</b>. Ken tjibou m3ak lel point w ysajjel 8adika: <b class="text-ink">+70 / +40</b>.</p>
+      </div>
+    </div>
+    <div class="mt-6 grid sm:grid-cols-[1fr_auto] gap-4 items-center">
+      <div class="space-y-3">
+        <div class="rounded-2xl border-2 border-dashed border-brand-600/40 bg-brand-50 p-4 flex items-center justify-between">
+          <div><div class="text-xs text-muted">Code mte3ek</div><div class="text-3xl font-extrabold tracking-[.25em] text-brand">{{ user.referral_code }}</div></div>
+          <button class="btn btn-green h-11 px-4 text-sm" @click="navigator.clipboard && navigator.clipboard.writeText('{{ user.referral_code }}'); copied='code'">{{ icon('share','w-4 h-4') }} <span x-text="copied==='code' ? 'Tcopia!' : 'Copier'"></span></button>
+        </div>
+        <div class="flex gap-2">
+          <input readonly class="field text-sm" value="{{ link }}">
+          <button class="btn btn-soft px-4 shrink-0" @click="navigator.clipboard && navigator.clipboard.writeText('{{ link }}'); copied='link'"><span x-text="copied==='link' ? 'Tcopia!' : 'Lien'"></span></button>
+        </div>
+        <a class="btn h-11 px-5 bg-[#25D366] text-white w-full sm:w-auto" target="_blank" rel="noopener"
+           href="https://wa.me/?text={{ ('Sajjel f Raskl b code mte3i ' ~ user.referral_code ~ ' : ' ~ link)|urlencode }}">Charek 3al WhatsApp</a>
+      </div>
+      <img src="{{ qr }}" alt="QR parrainage" class="w-40 h-40 mx-auto rounded-xl border border-line">
+    </div>
+    <p class="mt-4 text-xs text-muted">Garde-fous: kbar (18+) bark, identité vérifiée, bonus « nouveau » marra we7da, bonus we7ed par bi3a, niveau we7ed men parrainage (bla commissions en cascade).</p>
+  </section>
+
+  <section class="card p-6">
+    <div class="text-sm text-muted">No9at rbe7tha men parrainage</div>
+    <div class="text-4xl font-extrabold text-brand">{{ earned }}</div>
+    <h2 class="mt-5 font-semibold">S7abek ({{ refs|length }})</h2>
+    <div class="mt-2 divide-y divide-line">
+      {% for r, u in refs %}
+      <div class="py-3 flex items-center gap-3">
+        <span class="w-9 h-9 rounded-full bg-brand-600 text-white grid place-items-center font-bold text-sm">{{ u.first_name[:1] }}</span>
+        <div class="flex-1"><div class="font-medium text-sm">{{ u.full_name }}</div><div class="text-xs text-muted">{{ r.created_at.strftime('%d/%m/%Y') }}</div></div>
+        <span class="chip {{ 'bg-brand-100 text-brand' if r.status == 'granted' else 'bg-[#FFF4D6] text-[#9A6E00]' }}">{{ 'Bonus ✓' if r.status == 'granted' else 'Testanna awel bi3a' }}</span>
+      </div>
+      {% else %}<p class="py-6 text-center text-sm text-muted">Mazelt ma jebt 7ad.</p>{% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}

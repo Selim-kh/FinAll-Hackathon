@@ -1,0 +1,234 @@
+{% extends "base_app.html" %}
+{% block title %}{{ t('side_home') }} — Raskl{% endblock %}
+{% block content %}
+<div class="space-y-3 mb-4 empty:hidden" hx-get="/c/sales/pending" hx-trigger="load, every 3s" hx-swap="innerHTML"></div>
+<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-4 xl:gap-5">
+
+  {# ===== ROW 1 ===== #}
+  {# balance #}
+  <section class="card p-5 xl:col-span-3 flex flex-col relative overflow-hidden">
+    <div class="flex items-center gap-2 text-ink font-semibold">
+      <span class="icon-circle w-9 h-9">{{ icon('wallet','w-[18px] h-[18px]') }}</span> Rasid el wallet mte3i
+    </div>
+    <div class="mt-4 text-[2.4rem] leading-none font-extrabold text-ink tracking-tight">{{ d.balance }} <span class="text-2xl">DT</span></div>
+    {% if d.trend is none %}
+    <div class="mt-2 text-sm font-medium text-muted flex items-center gap-1">{{ icon('trending-up','w-4 h-4') }} 0% <span class="font-normal">3la chhar elli fet</span></div>
+    {% else %}
+    <div class="mt-2 text-sm font-medium {{ 'text-brand-600' if d.trend >= 0 else 'text-danger' }} flex items-center gap-1">
+      {{ icon('trending-up','w-4 h-4') }} {{ '+' if d.trend >= 0 }}{{ d.trend }}% <span class="text-muted font-normal">3la chhar elli fet</span>
+    </div>
+    {% endif %}
+    <span class="absolute right-3 top-14 text-lime-brand/70">{{ icon('sprout','w-14 h-14',1.6) }}</span>
+    <a href="/c/wallet" class="mt-auto pt-5"><span class="btn btn-soft w-full h-11 text-sm">Chouf tafasil el wallet {{ icon('chevron-right','w-4 h-4') }}</span></a>
+  </section>
+
+  {# banner #}
+  <section class="xl:col-span-6 md:col-span-2 rounded-2xl overflow-hidden relative min-h-[210px] shadow-[0_6px_24px_rgba(15,107,58,.10)] border border-line">
+    <img src="/static/img/banner.svg" alt="" class="absolute inset-0 w-full h-full object-cover">
+    <div class="absolute inset-0 bg-gradient-to-r from-white/85 via-white/45 to-transparent"></div>
+    <div class="relative p-6 max-w-[75%] sm:max-w-[55%]">
+      <span class="w-10 h-10 rounded-full bg-white/80 text-brand-600 grid place-items-center shadow-sm">{{ icon('sprout','w-6 h-6') }}</span>
+      <h2 class="mt-3 text-2xl xl:text-[1.7rem] font-extrabold text-brand leading-tight">M3a ba3dhna<br>l mosta9bel mali<br>a7sen</h2>
+    </div>
+  </section>
+
+  {# AI assistant (spans 2 rows, like the image) #}
+  <section class="card p-5 xl:col-span-3 xl:row-span-2 flex flex-col bg-gradient-to-b from-white to-brand-50" x-data>
+    <div class="flex items-center justify-between">
+      <h3 class="font-semibold text-ink">Mosa3dek edhaki</h3>
+      <button class="w-8 h-8 rounded-full bg-white border border-line grid place-items-center text-brand" title="Esma3"
+              @click="raskl.say('Aslema {{ user.first_name }}, chnowa nnajem n3awnek elyoum?')">{{ icon('volume','w-4 h-4') }}</button>
+    </div>
+    <div class="mt-3 relative bg-white rounded-2xl rounded-bl-sm border border-line px-4 py-3 text-sm leading-snug shadow-sm">
+      Aslema {{ user.first_name }}! Chnowa nnajem n3awnek elyoum?
+    </div>
+    <div class="flex-1 flex items-center justify-between gap-2 mt-2">
+      <img src="/static/img/robot.svg" alt="Robot assistant" class="w-[55%] max-w-[150px] float">
+      <a href="/c/voice" class="shrink-0 w-16 h-16 rounded-full bg-brand text-white grid place-items-center shadow-lg shadow-brand/30 ring-8 ring-brand-100 hover:scale-105 transition" aria-label="{{ t('side_voice') }}">
+        {{ icon('mic','w-7 h-7') }}
+      </a>
+    </div>
+    <span class="mt-2 text-xs text-muted text-center">Ehki bel darija: « 9addech 3andi fel compte »</span>
+  </section>
+
+  {# ===== ROW 2: quick actions ===== #}
+  <section class="xl:col-span-9 md:col-span-2 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 xl:gap-4">
+    {% for ic, title, sub, href, tone in [
+      ('zap','Khalles el factouret','(Dhaw, me, telifoun...)','/c/wallet?tab=bill','bg-[#FFF4D6] text-[#B98500]'),
+      ('send','7awel flous','l sa7bek walla l 3ayeltek','/c/wallet?tab=send','bg-[#E6F1FB] text-[#2F6DB5]'),
+      ('withdraw','Os7ob flousek','mel wallet','/c/wallet?tab=withdraw','bg-brand-100 text-brand'),
+      ('piggy','Waffer','bech twesel l hadfek','/c/goals','bg-[#FDE8E8] text-danger'),
+      ('gift','Chouf no9atek','w hdeyeyek','/c/points','bg-[#EEF7DD] text-[#5E8F1F]'),
+    ] %}
+    <a href="{{ href }}" class="card px-4 py-4 flex items-center xl:items-start xl:flex-col gap-3 hover:-translate-y-0.5 hover:border-brand-600/40 transition">
+      <span class="shrink-0 w-12 h-12 rounded-2xl grid place-items-center {{ tone }}">{{ icon(ic,'w-6 h-6') }}</span>
+      <span class="min-w-0"><span class="block font-semibold text-sm text-ink leading-tight">{{ title }}</span>
+        <span class="block text-xs text-muted mt-0.5 leading-snug">{{ sub }}</span></span>
+    </a>
+    {% endfor %}
+  </section>
+
+  {# ===== ROW 3 ===== #}
+  {# score #}
+  <section class="card p-5 xl:col-span-4 flex flex-col">
+    <div class="flex items-center justify-between">
+      <h3 class="font-semibold text-ink">Score mte3i</h3>
+      <span class="text-brand-600">{{ icon('bar-chart','w-5 h-5') }}</span>
+    </div>
+    {% if d.score %}
+    <div class="mt-4 flex items-center gap-5">
+      <div class="ring w-[124px] h-[124px] shrink-0 grid place-items-center" style="--p:{{ d.score.total }}">
+        <div class="w-[100px] h-[100px] rounded-full bg-white grid place-items-center text-center">
+          <div><div class="text-4xl font-extrabold text-ink leading-none">{{ d.score.total }}</div><div class="text-xs text-muted mt-1">men 100</div></div>
+        </div>
+      </div>
+      <div class="min-w-0">
+        <span class="chip bg-[#FFF4D6] text-[#9A6E00]">{{ icon('star','w-3.5 h-3.5',1.5,'currentColor') }} {{ d.score.label }}</span>
+        <ul class="mt-3 space-y-2">
+          {% for c in d.score.checks %}
+          <li class="flex items-center gap-2 text-sm text-ink"><span class="w-5 h-5 rounded-full bg-brand-100 text-brand-600 grid place-items-center shrink-0">{{ icon('check','w-3.5 h-3.5',3) }}</span>{{ c.label }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+    {% else %}
+    <div class="mt-4 flex items-center gap-5">
+      <div class="ring w-[124px] h-[124px] shrink-0 grid place-items-center" style="--p:0">
+        <div class="w-[100px] h-[100px] rounded-full bg-white grid place-items-center text-center">
+          <div><div class="text-4xl font-extrabold text-ink leading-none">0</div><div class="text-xs text-muted mt-1">men 100</div></div>
+        </div>
+      </div>
+      <div class="min-w-0">
+        <span class="chip bg-brand-100 text-brand">{{ icon('sprout','w-3.5 h-3.5') }} Jdid</span>
+        <ul class="mt-3 space-y-2">
+          {% for l in ['Awel bi3a m2akda','3 chhour nachat','Khalles factoura bel wallet','Waffer l hadfek'] %}
+          <li class="flex items-center gap-2 text-sm text-muted"><span class="w-5 h-5 rounded-full border-2 border-line shrink-0"></span>{{ l }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+    {% endif %}
+    <a href="/c/score" class="mt-auto pt-5"><span class="btn btn-soft w-full h-11 text-sm">Chouf el ta9yim bel tafsil {{ icon('chevron-right','w-4 h-4') }}</span></a>
+  </section>
+
+  {# last operations #}
+  <section class="card p-5 xl:col-span-4 flex flex-col">
+    <div class="flex items-center justify-between">
+      <h3 class="font-semibold text-ink">Ekher el 3amaliyet</h3>
+      <a href="/c/sales" class="text-sm font-medium text-brand-600 hover:underline">Chouf el kol</a>
+    </div>
+    <ul class="mt-3 divide-y divide-line">
+      {% for f in d.feed %}
+      {% set tone = {'recycle':'bg-brand-100 text-brand-600','bill':'bg-[#FFF4D6] text-[#B98500]','gift':'bg-[#FFF4D6] text-[#B98500]','cash':'bg-[#FDE8E8] text-danger','send':'bg-[#E6F1FB] text-[#2F6DB5]','receive':'bg-brand-100 text-brand-600','piggy':'bg-[#FDE8E8] text-danger','shield':'bg-brand-100 text-brand'}[f.icon] %}
+      <li class="flex items-center gap-3 py-3">
+        <span class="w-10 h-10 rounded-full grid place-items-center shrink-0 {{ tone }}">{{ icon('zap' if f.icon == 'bill' else f.icon,'w-5 h-5') }}</span>
+        <div class="min-w-0 flex-1">
+          <div class="text-sm font-medium text-ink truncate">{{ f.label }}</div>
+          <div class="text-xs text-muted">{{ f.when_label }}</div>
+        </div>
+        <div class="text-sm font-bold whitespace-nowrap {{ 'text-brand-600' if f.positive is sameas true else ('text-danger' if f.positive is sameas false else 'text-[#B98500]') }}">{{ f.value }}</div>
+      </li>
+      {% else %}
+      <li class="py-6 text-sm text-muted text-center">Ma famma 7atta 3amaliya. Awel bi3a 3and el point!</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  {# financial goal #}
+  <section class="card p-5 xl:col-span-4 md:col-span-2 flex flex-col">
+    <div class="flex items-center justify-between">
+      <h3 class="font-semibold text-ink">Ahdefi el meliya</h3>
+      <span class="text-danger">{{ icon('target','w-5 h-5') }}</span>
+    </div>
+    {% if d.goal %}
+    <div class="mt-3 grid grid-cols-[1fr_1.15fr] gap-3 items-center">
+      <div>
+        <div class="text-[2rem] font-extrabold text-ink leading-none">{{ d.goal_target }} <span class="text-xl">DT</span></div>
+        <div class="mt-2 text-sm text-muted leading-snug">{{ d.goal.title }}</div>
+      </div>
+      <img src="/static/img/cart.svg" alt="" class="w-full max-w-[170px] ml-auto">
+    </div>
+    <div class="mt-4">
+      <div class="flex items-center justify-between text-xs mb-1.5">
+        <span class="text-muted">Baqi <b class="text-ink">{{ d.goal_left }} DT</b></span>
+        <span class="font-bold text-brand-600">{{ d.goal.pct }}%</span>
+      </div>
+      <div class="h-3 rounded-full bg-brand-100 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-r from-brand-600 to-lime-brand" style="width: {{ d.goal.pct }}%"></div></div>
+    </div>
+    {% else %}
+    <div class="mt-3 grid grid-cols-[1fr_1.15fr] gap-3 items-center">
+      <div>
+        <div class="text-[2rem] font-extrabold text-ink leading-none">0 <span class="text-xl">DT</span></div>
+        <div class="mt-2 text-sm text-muted leading-snug">A5tar hadaf (charrette, 3arba...) w el coach y3awnek</div>
+      </div>
+      <img src="/static/img/cart.svg" alt="" class="w-full max-w-[170px] ml-auto opacity-50 grayscale">
+    </div>
+    <div class="mt-4">
+      <div class="flex items-center justify-between text-xs mb-1.5"><span class="text-muted">Ma famma 7atta hadaf</span><span class="font-bold text-brand-600">0%</span></div>
+      <div class="h-3 rounded-full bg-brand-100"></div>
+    </div>
+    {% endif %}
+    <a href="/c/goals" class="mt-auto pt-5"><span class="btn btn-green w-full h-11 text-sm">Kammel hadfek {{ icon('chevron-right','w-4 h-4') }}</span></a>
+  </section>
+
+  {# ===== ROW 4 ===== #}
+  {# referral #}
+  <section class="card p-5 xl:col-span-4 flex flex-col" x-data="{copied:false}">
+    <div class="flex items-center justify-between">
+      <h3 class="font-semibold text-ink">Jib sa7bek</h3>
+      <span class="text-brand-600">{{ icon('users','w-5 h-5') }}</span>
+    </div>
+    <div class="mt-2 grid grid-cols-[1.1fr_1fr] gap-3 items-center">
+      <p class="text-sm text-muted leading-snug">Ad3i s7abek w erba7 no9at m3a kol tasjil!</p>
+      <img src="/static/img/referral.svg" alt="" class="w-full max-w-[140px] ml-auto">
+    </div>
+    <div class="mt-3 flex items-center gap-2">
+      <div class="flex-1 rounded-xl border-2 border-dashed border-brand-600/40 bg-brand-50 px-3 py-2">
+        <div class="text-[11px] text-muted">Code mte3ek</div>
+        <div class="font-extrabold tracking-[.2em] text-brand text-lg">{{ user.referral_code }}</div>
+      </div>
+      <button class="btn btn-green h-[52px] px-4 text-sm"
+              @click="navigator.clipboard && navigator.clipboard.writeText('{{ user.referral_code }}'); copied=true; setTimeout(()=>copied=false,2000)">
+        {{ icon('share','w-4 h-4') }} <span x-text="copied ? 'Tcopia!' : 'Charek'"></span>
+      </button>
+    </div>
+  </section>
+
+  {# new financial opportunity #}
+  <section class="card p-5 xl:col-span-3 flex flex-col">
+    <div class="flex items-center justify-between">
+      <h3 class="font-semibold text-ink whitespace-nowrap">Forsa meliya jdida</h3>
+      <a href="/c/services" class="text-xs font-medium text-brand-600 hover:underline whitespace-nowrap">Chouf el kol</a>
+    </div>
+    <div class="mt-2 flex items-center gap-3">
+      <img src="/static/img/bank.svg" alt="" class="w-20 shrink-0">
+      <p class="text-sm text-ink leading-snug">9addem 3la <b>microcrédit sghir</b> 7atta <b class="text-brand-600">2000 DT</b>
+        <span class="block text-xs text-muted mt-0.5">m3a partenaire agréé</span></p>
+    </div>
+    <a href="/c/services" class="mt-auto pt-4"><span class="btn btn-soft w-full h-11 text-sm">Ekteched el forsa {{ icon('chevron-right','w-4 h-4') }}</span></a>
+  </section>
+
+  {# eco impact #}
+  <section class="card p-5 xl:col-span-2 flex flex-col bg-gradient-to-b from-white to-brand-50">
+    <h3 class="font-semibold text-ink leading-tight">Athar mte3na 3al bi2a</h3>
+    <img src="/static/img/eco-tree.svg" alt="" class="w-24 mx-auto mt-2">
+    <div class="text-center mt-1">
+      <div class="text-3xl font-extrabold text-brand">{{ d.plastic_kg }} <span class="text-lg">kg</span></div>
+      <div class="text-xs text-muted">plastique jma3tou had el chhar</div>
+    </div>
+    <span class="mt-auto pt-3 self-center chip bg-brand text-white">+{{ d.eco_month }} no9ta</span>
+  </section>
+
+  {# bravo #}
+  <section class="rounded-2xl p-5 xl:col-span-3 flex flex-col bg-gradient-to-br from-[#FFF6D8] to-[#FFE9A8] border border-[#F7E3A1] shadow-[0_6px_24px_rgba(242,183,5,.15)]">
+    <div class="flex items-start gap-3">
+      <div class="flex-1">
+        <div class="flex items-center gap-1.5 text-[#9A6E00]">{{ icon('trophy','w-5 h-5') }}<span class="text-2xl font-extrabold text-ink">Bravo!</span></div>
+        <p class="mt-1 text-sm text-ink/80 leading-snug">{% if d.points_today %}Rbe7t <b>{{ d.points_today }} no9ta</b> 3la nachatek elyoum{% elif d.points_total %}3andek <b>{{ d.points_total }} no9ta</b>. Kammel hakka!{% else %}Mar7be bik! 3andek <b>0 no9ta</b> — awel bi3a tjiblek no9at.{% endif %}</p>
+      </div>
+      <img src="/static/img/medal.svg" alt="" class="w-20 shrink-0">
+    </div>
+    <a href="/c/points" class="mt-auto pt-4"><span class="btn bg-white text-[#9A6E00] w-full h-11 text-sm hover:bg-white/80">Chouf hdeyeyek {{ icon('chevron-right','w-4 h-4') }}</span></a>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,81 @@
+{% extends "base_admin.html" %}
+{% block title %}{{ c.full_name }} — Raskl{% endblock %}
+{% block head %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>{% endblock %}
+{% block content %}
+<a href="/partner" class="text-sm text-brand font-semibold">← Profils</a>
+<div class="mt-3 grid lg:grid-cols-[1fr_360px] gap-5">
+  <div class="space-y-5">
+    <div class="card p-6 flex flex-wrap items-center gap-5">
+      {% if c.photo_path %}<img src="{{ c.photo_path }}" class="w-20 h-20 rounded-full object-cover" alt="">{% else %}<span class="w-20 h-20 rounded-full bg-brand-600 text-white grid place-items-center font-bold text-3xl">{{ c.first_name[:1] }}</span>{% endif %}
+      <div class="flex-1 min-w-[200px]">
+        <h1 class="text-2xl font-bold">{{ c.full_name }}</h1>
+        <div class="text-sm text-muted">{{ c.governorate }} · {{ 'Identité vérifiée ✓' if c.id_verified else 'Identité non vérifiée' }} · membre depuis {{ c.created_at.strftime('%m/%Y') }}</div>
+        <div class="text-xs text-muted mt-1">Consentement « {{ consent.scope }} » donné le {{ consent.granted_at.strftime('%d/%m/%Y') }} · révocable à tout moment par le barbech</div>
+      </div>
+      <div class="ring w-24 h-24 shrink-0 grid place-items-center" style="--p: {{ res.total }}"><div class="w-[76px] h-[76px] rounded-full bg-white grid place-items-center text-center"><div><b class="text-2xl leading-none">{{ res.total }}</b><div class="text-[10px] text-muted">/100</div></div></div></div>
+    </div>
+
+    <div class="grid sm:grid-cols-4 gap-3">
+      {% for l, v in [('Ventes (6 mois)', n_sales), ('kg tracés', '%.0f'|format(kg)), ('Prévision sem. pro', forecast|dt ~ ' DT'), ('Épargne wallet', (wallet.savings_millimes if wallet else 0)|dt ~ ' DT')] %}
+      <div class="card p-4"><div class="text-xs text-muted">{{ l }}</div><div class="text-xl font-extrabold mt-1">{{ v }}</div></div>{% endfor %}
+    </div>
+
+    <div class="card p-5"><div class="flex justify-between"><b>Revenus vérifiés par mois (DT)</b><span class="text-xs text-muted">ventes confirmées au point</span></div><canvas id="inc" height="100"></canvas></div>
+
+    <div class="card p-5">
+      <div class="flex items-center justify-between"><b>Pourquoi ce score</b><span class="chip bg-brand-100 text-brand">Confiance {{ conf_label }} · {{ (res.confidence * 100)|int }}%</span></div>
+      <div class="mt-4 space-y-4">
+      {% for dmn in res.breakdown if dmn.weight %}
+        <div>
+          <div class="flex justify-between"><span class="font-semibold">{{ dmn.title }} <span class="text-muted text-sm font-normal">({{ dmn.weight }} pts)</span></span><b class="{{ '' if dmn.known else 'text-muted' }}">{{ dmn.points if dmn.known else 'Inconnu' }}</b></div>
+          <div class="h-2 rounded-full bg-line mt-1"><div class="h-2 rounded-full {{ 'bg-brand' if dmn.known else 'bg-line' }}" style="width: {{ (dmn.pct * 100)|int if dmn.known else 0 }}%"></div></div>
+          <div class="text-xs text-muted mt-1">{{ dmn.reasons|join(' · ') }}</div>
+        </div>
+      {% endfor %}
+      </div>
+      <p class="mt-4 text-xs text-muted">Points, kg, éco-score et parrainage ne sont <b>jamais</b> utilisés dans ce score. Donnée manquante = « inconnu », pas négatif.</p>
+    </div>
+
+    <div class="card p-5">
+      <b>Avances / crédits</b>
+      <table class="w-full text-sm mt-3">
+        <thead class="text-left text-muted"><tr class="border-b border-line"><th class="py-2">Date</th><th>Montant</th><th>Frais</th><th>Reste</th><th>Statut</th></tr></thead>
+        <tbody>{% for a in advances %}<tr class="border-b border-line/60"><td class="py-2">{{ a.created_at.strftime('%d/%m/%Y') }}</td><td>{{ a.amount_millimes|dt }}</td><td>{{ a.fee_millimes|dt }}</td><td>{{ a.remaining_millimes|dt }}</td><td><span class="chip {{ {'repaid':'bg-brand-100 text-brand','late':'bg-danger/10 text-danger'}.get(a.status,'bg-gold/30') }}">{{ a.status }}</span></td></tr>
+        {% else %}<tr><td colspan="5" class="py-4 text-muted">Aucune avance — engagement « inconnu » (pas pénalisant).</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="space-y-5">
+    <div class="card p-5">
+      <b>Palier d'inclusion</b>
+      <div class="mt-3 space-y-2">
+      {% for n, name, cond, unlock in tiers %}
+        <div class="flex gap-3 rounded-xl p-3 {{ 'bg-brand text-white' if n == res.tier else ('bg-brand-50' if n < res.tier else 'bg-line/50 text-muted') }}">
+          <span class="w-7 h-7 rounded-full grid place-items-center font-bold {{ 'bg-white text-brand' if n == res.tier else 'bg-white/60' }}">{{ n }}</span>
+          <div class="text-sm"><b>{{ name }}</b><div class="text-xs opacity-80">{{ unlock }}</div></div>
+        </div>
+      {% endfor %}
+      </div>
+    </div>
+    <a href="/partner/profiles/{{ c.id }}/attestation" target="_blank" class="btn btn-soft h-12 w-full">{{ icon('bill','w-4 h-4') }} Attestation d'activité (PDF / imprimer)</a>
+    <form method="post" action="/partner/profiles/{{ c.id }}/decision" class="card p-5 space-y-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <b>Votre décision (humaine)</b>
+      {% if decision %}<div class="rounded-xl bg-brand-50 p-3 text-sm">Dernière: <b>{{ labels[decision.data.decision] }}</b>{% if decision.data.amount %} · {{ decision.data.amount|dt }} DT{% endif %}<br><span class="text-xs text-muted">{{ decision.created_at.strftime('%d/%m/%Y %H:%M') }} {{ '· ' ~ decision.data.note if decision.data.note }}</span></div>{% endif %}
+      <div><label class="label">Produit</label><select name="product" class="field"><option>Microcrédit individuel</option><option>Microcrédit de groupe</option><option>Micro-assurance</option><option>Compte d'épargne</option><option>Financement équipement (charrette, balance)</option></select></div>
+      <div><label class="label">Montant proposé (DT)</label><input name="amount" class="field" inputmode="decimal" placeholder="ex: 300"></div>
+      <div><label class="label">Note / motif</label><textarea name="note" rows="2" class="field !h-auto py-2" placeholder="Obligatoire en cas de refus"></textarea></div>
+      <div class="grid grid-cols-3 gap-2">
+        <button name="decision" value="study" class="btn btn-soft h-11 text-sm">Étude</button>
+        <button name="decision" value="approve" class="btn btn-green h-11 text-sm">Accord</button>
+        <button name="decision" value="decline" class="btn h-11 text-sm bg-danger text-white">Refus</button>
+      </div>
+      <p class="text-xs text-muted">Raskl n'accorde pas de crédit: il fournit une preuve de revenu. Chaque consultation est tracée dans l'audit.</p>
+    </form>
+  </div>
+</div>
+<script>
+new Chart(document.getElementById('inc'), {type:'bar', data:{labels:{{ monthly|map(attribute=0)|list|tojson }}, datasets:[{data:{{ monthly|map(attribute=1)|map('int')|list|tojson }}.map(v => v / 1000), backgroundColor:'#0F6B3A', borderRadius:8}]}, options:{plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true}, x:{grid:{display:false}}}}});
+</script>
+{% endblock %}

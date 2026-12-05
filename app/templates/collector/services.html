@@ -1,0 +1,78 @@
+{% extends "base_app.html" %}
+{% from "partials/pin_modal.html" import pin_modal with context %}
+{% block title %}{{ t('side_services') }} — Raskl{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold">Khadamet meliya</h1>
+<p class="text-muted text-sm">Raskl mouch banka: el khadamet m3a partenaires agréés. Kol chay simulé f el démo.</p>
+
+<div class="mt-5 grid xl:grid-cols-3 gap-5">
+  {# insurance per kg #}
+  <section id="assurance" class="card p-6 flex flex-col">
+    <div class="flex items-center gap-3"><span class="icon-circle w-12 h-12">{{ icon('shield','w-6 h-6') }}</span><div><h2 class="font-bold text-lg">Assurance mte3i</h2><div class="text-xs text-muted">Micro-assurance bel kilo</div></div></div>
+    <p class="mt-4 text-sm leading-relaxed">5 millimes 3la kol kilo yetna77aw men el bi3a w ykhalsou assurance accident. Mathalan 600 kg = 3 DT fel chhar, bla prime kbira.</p>
+    <div class="mt-4 rounded-xl bg-brand-50 p-4 flex justify-between items-center">
+      <span class="text-sm">Contributions</span><b class="text-lg">{{ contrib|dt }} DT</b>
+    </div>
+    <div class="mt-3 flex items-center gap-2 text-sm"><span class="w-2.5 h-2.5 rounded-full {{ 'bg-brand-600' if user.insurance_opt_in else 'bg-muted' }}"></span>{{ 'Mfa3la' if user.insurance_opt_in else 'Mouch mfa3la' }}</div>
+    <form method="post" action="/c/services/insurance" class="mt-auto pt-5">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {{ pin_modal('Wa99ef el assurance' if user.insurance_opt_in else 'Fa33el el assurance', 'btn h-12 w-full ' ~ ('btn-soft' if user.insurance_opt_in else 'btn-green'), sub='Assureur agréé (simulé). El montant yban 3al ticket.') }}
+    </form>
+  </section>
+
+  {# advance #}
+  <section id="tasbi9a" class="card p-6 flex flex-col">
+    <div class="flex items-center gap-3"><span class="w-12 h-12 rounded-full grid place-items-center bg-[#FFF4D6] text-[#B98500]">{{ icon('coins','w-6 h-6') }}</span><div><h2 class="font-bold text-lg">Tasbi9a</h2><div class="text-xs text-muted">Avance sur collecte</div></div></div>
+    <div class="mt-4 rounded-xl border border-line p-4 text-sm space-y-1.5">
+      <div class="flex justify-between"><span class="text-muted">Dakhlek el jem3a jeya (IA)</span><b>{{ offer.forecast|dt }} DT</b></div>
+      <div class="flex justify-between"><span class="text-muted">Avance max (25 %, plafond 25 DT)</span><b class="text-brand">{{ offer.amount|dt }} DT</b></div>
+      <div class="flex justify-between"><span class="text-muted">Coût annoncé</span><b>{{ offer.fee|dt }} DT</b></div>
+      <div class="flex justify-between"><span class="text-muted">Remboursement</span><b>20 % men kol bi3a</b></div>
+    </div>
+    {% if offer.active %}
+      <div class="mt-4 rounded-xl bg-[#FFF8E1] p-4 text-sm">Avance en cours: baqi <b>{{ offer.active.remaining_millimes|dt }} DT</b>. Titkhallas wa7da wa7da m3a el ventes.</div>
+    {% elif offer.eligible %}
+      <form method="post" action="/c/services/advance" class="mt-auto pt-5">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {{ pin_modal('Na9bel ' ~ (offer.amount|dt) ~ ' DT', 'btn btn-green h-12 w-full', sub='Avance m3a ' ~ offer.partner.name ~ ', mouch men Raskl. Coût ' ~ (offer.fee|dt) ~ ' DT.') }}
+      </form>
+    {% else %}
+      <p class="mt-4 text-sm text-muted">{{ icon('help','w-4 h-4 inline') }} {{ offer.why }}</p>
+    {% endif %}
+    <p class="mt-3 text-xs text-muted">Semaine s3iba? Tnajjem trajja3 b chwaya chwaya.</p>
+  </section>
+
+  {# hotspots #}
+  <section class="card p-6 flex flex-col">
+    <div class="flex items-center gap-3"><span class="w-12 h-12 rounded-full grid place-items-center bg-[#E6F1FB] text-[#2F6DB5]">{{ icon('map-pin','w-6 h-6') }}</span><div><h2 class="font-bold text-lg">Win nal9a akther?</h2><div class="text-xs text-muted">Carte des meilleurs coins</div></div></div>
+    <p class="mt-4 text-sm leading-relaxed">L'IA t9ollek win w wa9tech tal9a karton w plastique akther: aswe9, 9hawi, a3rass. Données mjam3a par zone, bla suivi des personnes.</p>
+    <a href="/c/hotspots" class="mt-auto pt-5"><span class="btn btn-soft h-12 w-full">{{ icon('map-pin','w-4 h-4') }} Chouf el kharita</span></a>
+  </section>
+
+  {# partners + consent #}
+  <section class="xl:col-span-3 card p-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div><h2 class="font-bold text-lg">Forsa meliya — partenaires</h2>
+        <p class="text-sm text-muted">Partenaire ychouf score w historique mte3ek <b>ken t3tih el accord</b>. Tnajjem tna77ih wa9t t7eb.</p></div>
+      {% if snap %}<span class="chip bg-brand-100 text-brand text-sm px-3 py-1.5">Score {{ snap.total }}/100</span>{% endif %}
+    </div>
+    <div class="mt-4 grid md:grid-cols-2 gap-4">
+      {% for p in partners %}
+      {% set on = p.id in consents %}
+      <div class="rounded-2xl border-2 p-5 flex items-center gap-4 {{ 'border-brand-600 bg-brand-50' if on else 'border-line' }}">
+        <img src="/static/img/bank.svg" class="w-16" alt="">
+        <div class="flex-1">
+          <b>{{ p.name }}</b>
+          <div class="text-sm text-muted">{{ {'microfinance':'Microfinance: microcrédit 7atta 2000 DT','bank':'Banka','insurer':'Assurance','payment':'Paiement'}[p.kind] }}</div>
+          {% if on %}<div class="text-xs text-brand mt-1">✓ Accord men {{ consents[p.id].granted_at.strftime('%d/%m/%Y') }}</div>{% endif %}
+        </div>
+        <form method="post" action="/c/services/consent">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="partner_id" value="{{ p.id }}">
+          {{ pin_modal('Na77i el accord' if on else 'Na3ti el accord', 'btn h-11 px-4 text-sm ' ~ ('btn-soft' if on else 'btn-green'), sub=('El partenaire ma3adech ychouf profilek.' if on else 'El partenaire ychouf score, confiance w historique el dakhel. Décision dima humaine.')) }}
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}

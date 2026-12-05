@@ -1,0 +1,65 @@
+{% extends "base_app.html" %}
+{% block title %}{{ t('side_voice') }} — Raskl{% endblock %}
+{% block content %}
+<div class="max-w-3xl mx-auto" x-data="voiceAssistant()">
+  <div class="card p-6 sm:p-8 text-center bg-gradient-to-b from-white to-brand-50">
+    <img src="/static/img/robot.svg" class="w-32 mx-auto float" alt="">
+    <h1 class="mt-2 text-2xl font-bold">Mosa3dek edhaki</h1>
+    <p class="text-muted">Ehki bel darija, bel 3arbi walla bel fransi. Ken fiha flous, nes2lek el PIN.</p>
+
+    <button @click="listen()" :class="listening ? 'bg-danger ring-danger/20 animate-pulse' : 'bg-brand ring-brand-100'"
+            class="mt-6 w-24 h-24 rounded-full text-white grid place-items-center mx-auto shadow-xl ring-[12px] transition" aria-label="Ehki">
+      {{ icon('mic','w-10 h-10') }}
+    </button>
+    <p class="mt-3 text-sm text-muted" x-text="listening ? 'Nesma3ek...' : (supported ? 'Enzel w ehki' : 'El micro mouch disponible: ekteb lta7t')"></p>
+
+    <form class="mt-6 flex gap-2" @submit.prevent="send(text)">
+      <input x-model="text" class="field" placeholder="« 9addech 3andi fel compte »">
+      <button class="btn btn-green px-5 shrink-0">{{ icon('send','w-4 h-4') }}</button>
+    </form>
+    <div class="mt-3 flex flex-wrap gap-2 justify-center">
+      {% for ex in ['9addech 3andi fel compte','n7eb nkhalles factourat el STEG','n7eb nlem 30 dinar','bi3t 3achra kilo plastique','score mte3i','win nal9a karton'] %}
+      <button class="chip bg-white border border-line py-1.5 px-3 text-sm" @click="send('{{ ex }}')">« {{ ex }} »</button>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="mt-5 space-y-3">
+    <template x-for="m in log" :key="m.id">
+      <div class="flex" :class="m.me ? 'justify-end' : 'justify-start'">
+        <div class="max-w-[85%] rounded-2xl px-4 py-3 shadow-sm" :class="m.me ? 'bg-brand text-white rounded-br-sm' : 'bg-white border border-line rounded-bl-sm'">
+          <p x-text="m.text"></p>
+          <template x-if="m.meta"><p class="mt-1 text-xs opacity-70" x-text="m.meta"></p></template>
+          <template x-if="m.action"><a :href="m.action.href" class="mt-3 btn btn-green h-10 px-4 text-sm" x-text="m.action.label + ' →'"></a></template>
+        </div>
+      </div>
+    </template>
+  </div>
+</div>
+<script>
+function voiceAssistant() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  return {
+    supported: !!SR, listening: false, text: '', log: [], n: 0,
+    listen() {
+      if (!SR) return;
+      const r = new SR(); r.lang = 'ar-TN'; r.interimResults = false;
+      r.onresult = e => { this.send(e.results[0][0].transcript); };
+      r.onend = () => { this.listening = false; };
+      r.onerror = () => { this.listening = false; };
+      this.listening = true; r.start();
+    },
+    async send(t) {
+      t = (t || '').trim(); if (!t) return;
+      this.log.push({id: ++this.n, me: true, text: t}); this.text = '';
+      const body = new URLSearchParams({text: t, csrf_token: '{{ csrf_token }}'});
+      const res = await fetch('/c/voice/parse', {method: 'POST', body, headers: {'X-CSRF-Token': '{{ csrf_token }}'}});
+      const data = await res.json();
+      this.log.push({id: ++this.n, me: false, text: data.reply, action: data.action,
+                     meta: data.intent !== 'other' ? `intention: ${data.intent} · confiance ${Math.round(data.confidence*100)} %` : ''});
+      raskl.say(data.reply);
+    }
+  };
+}
+</script>
+{% endblock %}

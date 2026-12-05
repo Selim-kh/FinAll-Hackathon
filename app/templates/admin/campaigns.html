@@ -1,0 +1,32 @@
+{% extends "base_admin.html" %}
+{% block title %}Campagnes — Raskl{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold">Campagnes sponsorisées</h1>
+<p class="text-muted text-sm mb-5">Ex: une marque de boissons offre +bonus no9at pour el plastique f wilaya mo3ayna. El no9at ma ydakhlouch fel score financier.</p>
+<div class="grid lg:grid-cols-[380px_1fr] gap-5">
+  <form method="post" class="card p-5 space-y-3 h-fit">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <b>Campagne jdida</b>
+    <div><label class="label">Sponsor</label><input name="sponsor_name" class="field" required placeholder="Ex: Marque X"></div>
+    <div><label class="label">Titre</label><input name="title" class="field" required placeholder="Plastique x2 f Sfax"></div>
+    <div class="grid grid-cols-2 gap-3">
+      <div><label class="label">Wilaya</label><select name="governorate" class="field"><option value="">Toute la Tunisie</option>{% for g in governorates %}<option>{{ g }}</option>{% endfor %}</select></div>
+      <div><label class="label">Bonus no9at</label><input name="bonus_points" type="number" min="1" max="1000" value="50" class="field"></div>
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+      <div><label class="label">Début</label><input type="date" name="start" class="field" value="{{ today.isoformat() }}" required></div>
+      <div><label class="label">Fin</label><input type="date" name="end" class="field" required></div>
+    </div>
+    <button class="btn btn-green h-12 w-full">{{ icon('sparkles','w-4 h-4') }} Lancer</button>
+  </form>
+  <div class="space-y-3">
+  {% for c in rows %}{% set live = c.start <= today <= c.end %}
+    <div class="card p-5 flex items-center gap-4">
+      <span class="w-12 h-12 rounded-xl grid place-items-center {{ 'bg-brand text-white' if live else 'bg-line text-muted' }}">{{ icon('gift','w-6 h-6') }}</span>
+      <div class="flex-1"><b>{{ c.title }}</b><div class="text-sm text-muted">{{ c.sponsor_name }} · {{ c.governorate or 'Toute la Tunisie' }} · {{ c.start.strftime('%d/%m') }} → {{ c.end.strftime('%d/%m/%Y') }}</div></div>
+      <div class="text-right"><div class="text-xl font-extrabold text-brand">+{{ c.bonus_points }}</div><span class="chip {{ 'bg-brand-100 text-brand' if live else 'bg-line' }}">{{ 'en cours' if live else ('à venir' if c.start > today else 'terminée') }}</span></div>
+    </div>
+  {% else %}<div class="card p-10 text-center text-muted">Mazel 7atta campagne.</div>{% endfor %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,93 @@
+{% extends "base_admin.html" %}
+{% block title %}Point de collecte — Raskl{% endblock %}
+{% block head %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div><h1 class="text-2xl font-bold">{{ t('aslema') }} {{ user.first_name }} 👋</h1>
+    <p class="text-muted">{{ point.name }} · {{ point.governorate }} {% if point.verified %}<span class="chip bg-brand-100 text-brand ml-1">{{ icon('check','w-3 h-3',3) }} Vérifié</span>{% endif %}</p></div>
+</div>
+
+{% if not point.verified %}
+<div class="mt-5 rounded-2xl bg-gold/15 border border-gold/40 p-5 flex gap-3">
+  {{ icon('shield','w-6 h-6 text-[#9A6E00] shrink-0') }}
+  <div><b>En attente de vérification.</b> Admin Raskl lezem ychouf les documents mte3ek 9bal ma tnajjem tsajjel ventes w barbecha.</div>
+</div>
+{% endif %}
+
+{# POS entry #}
+<section id="vente" class="mt-5 rounded-3xl bg-gradient-to-br from-brand to-brand-600 text-white p-6 sm:p-8 shadow-xl shadow-brand/20" x-data>
+  <div class="grid lg:grid-cols-[1fr_auto] gap-6 items-center">
+    <div>
+      <h2 class="text-2xl sm:text-3xl font-extrabold flex items-center gap-3">{{ icon('scale','w-8 h-8') }} Bi3a jdida</h2>
+      <p class="text-white/80 mt-1">Scanni el QR walla ekteb code el carte / telifoun mta3 el barbech.</p>
+      <form method="post" action="/p/sale/new" class="mt-5 flex flex-col sm:flex-row gap-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="client_uuid" :value="crypto.randomUUID ? crypto.randomUUID() : ''">
+        <input id="pos-id" name="identifier" class="field !bg-white text-ink text-xl font-semibold !h-14" placeholder="B-10452 walla 22 000 001" autofocus>
+        <button type="button" class="btn bg-white/15 hover:bg-white/25 h-14 px-5" onclick="raskQr.open('pos-id', true)">{{ icon('qr','w-5 h-5') }} Scan</button>
+        <button class="btn bg-white text-brand h-14 px-7 text-lg hover:bg-brand-50" {{ 'disabled' if not point.verified }}>Ebda {{ icon('arrow-right','w-5 h-5') }}</button>
+      </form>
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+      <a href="/p/collectors/new" class="rounded-2xl bg-white/10 hover:bg-white/20 p-4 text-center"><span class="mx-auto w-11 h-11 rounded-full bg-white/15 grid place-items-center">{{ icon('user','w-5 h-5') }}</span><b class="block mt-2 text-sm">Sajjel barbech<br>bla telifoun</b></a>
+      <a href="/p/collectors" class="rounded-2xl bg-white/10 hover:bg-white/20 p-4 text-center"><span class="mx-auto w-11 h-11 rounded-full bg-white/15 grid place-items-center">{{ icon('card','w-5 h-5') }}</span><b class="block mt-2 text-sm">Carte tadhya3et<br>/ barbecha</b></a>
+    </div>
+  </div>
+</section>
+
+{# KPIs #}
+<div class="mt-5 grid grid-cols-2 lg:grid-cols-4 gap-4">
+  {% for l, v, sub, ic in [
+    ('Elyoum', (stats.today.kg|round(1)) ~ ' kg', stats.today.sales ~ ' ventes · ' ~ (stats.today.dt|dt) ~ ' DT', 'scale'),
+    ('30 jours', (stats.month.dt|dt) ~ ' DT', (stats.month.kg|round|int) ~ ' kg · ' ~ stats.month.sales ~ ' ventes', 'coins'),
+    ('Barbecha actifs', stats.active, '30 ekher jours', 'users'),
+    ('Alertes TrustAI', flagged, 'ventes en vérification', 'shield')] %}
+  <div class="card p-5"><div class="flex items-center justify-between text-muted text-sm">{{ l }} <span class="text-brand">{{ icon(ic,'w-5 h-5') }}</span></div>
+    <div class="mt-2 text-2xl font-extrabold {{ 'text-danger' if ic == 'shield' and v else '' }}">{{ v }}</div><div class="text-xs text-muted mt-1">{{ sub }}</div></div>
+  {% endfor %}
+</div>
+
+<div class="mt-5 grid xl:grid-cols-3 gap-5">
+  <section class="xl:col-span-2 card p-6">
+    <h2 class="font-bold">Chiffre d'affaires — 8 jem3at</h2>
+    <canvas id="weeks" height="110" class="mt-3"></canvas>
+  </section>
+  <section class="card p-6">
+    <div class="flex items-center justify-between"><h2 class="font-bold">Score el point</h2><span class="chip bg-brand-100 text-brand">Profil d'entreprise</span></div>
+    <div class="flex items-center gap-5 mt-4">
+      <div class="ring w-28 h-28 shrink-0 grid place-items-center" style="--p:{{ stats.score }}"><div class="w-[88px] h-[88px] rounded-full bg-white grid place-items-center"><b class="text-3xl">{{ stats.score }}</b></div></div>
+      <ul class="text-xs space-y-1.5 flex-1">{% for k, v, w in stats.score_parts %}<li class="flex justify-between gap-2"><span class="text-muted">{{ k }}</span><b>{{ v }}%</b></li>{% endfor %}</ul>
+    </div>
+    <p class="mt-4 text-xs text-muted">Y7ell: compte pro, fonds de roulement, financement balance walla local, assurance.</p>
+  </section>
+
+  <section class="xl:col-span-2 card p-6">
+    <div class="flex items-center justify-between"><h2 class="font-bold">Ekher ventes</h2><a href="/p/history" class="text-sm text-brand-600">Kol chay →</a></div>
+    <div class="mt-3 divide-y divide-line">
+      {% for s in recent %}
+      {% set st = {'confirmed':('M2akda','bg-brand-100 text-brand'),'pending_confirmation':('Testanna PIN','bg-[#FFF4D6] text-[#9A6E00]'),'flagged':('TrustAI','bg-danger/10 text-danger'),'rejected':('Batla','bg-line text-muted')}[s.status] %}
+      <a href="/p/sale/{{ s.id }}" class="flex items-center gap-3 py-3 hover:bg-brand-50/50 -mx-2 px-2 rounded-lg">
+        <span class="text-muted text-xs w-12">#{{ s.id }}</span>
+        <span class="flex-1 text-sm font-medium truncate">{% for p in s.participants %}{{ users[p.collector_id].full_name if p.collector_id in users }}{{ ' + ' if not loop.last }}{% endfor %}</span>
+        <span class="text-xs text-muted hidden sm:block">{{ s.created_at.strftime('%d/%m %H:%M') }}</span>
+        <span class="chip {{ st[1] }}">{{ st[0] }}</span>
+        <b class="text-sm w-20 text-right">{{ s.total_millimes|dt }}</b>
+      </a>
+      {% else %}<p class="py-6 text-center text-muted">Ma famma 7atta vente.</p>{% endfor %}
+    </div>
+  </section>
+  <section class="card p-6">
+    <h2 class="font-bold">Matières (30 jours)</h2>
+    <canvas id="mats" height="200" class="mt-3"></canvas>
+  </section>
+</div>
+{% include "point/_qr_modal.html" %}
+<script>
+new Chart(document.getElementById('weeks'), {type:'bar', data:{labels:['S-7','S-6','S-5','S-4','S-3','S-2','S-1','Had el jem3a'],
+  datasets:[{data:{{ stats.weeks|map('int')|list|tojson }}.map(v=>v/1000), backgroundColor:'#16884A', borderRadius:8}]},
+  options:{plugins:{legend:{display:false}}, scales:{y:{ticks:{callback:v=>v+' DT'}}}}});
+new Chart(document.getElementById('mats'), {type:'doughnut', data:{labels:{{ stats.by_mat|map(attribute=0)|list|tojson }},
+  datasets:[{data:{{ stats.by_mat|map(attribute=1)|list|tojson }}.map(v=>v/1000), backgroundColor:['#3E8FD6','#9AA3AD','#C8935A','#5DB05B']}]},
+  options:{plugins:{legend:{position:'bottom'}}, cutout:'62%'}});
+</script>
+{% endblock %}

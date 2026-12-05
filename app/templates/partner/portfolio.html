@@ -1,0 +1,30 @@
+{% extends "base_admin.html" %}
+{% block title %}Portefeuille — Raskl{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold">Portefeuille · {{ partner.name }}</h1>
+<p class="text-muted text-sm mb-5">Avances adossées aux ventes (remboursement automatique 20 % de chaque vente) + décisions sur dossiers.</p>
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+  {% for l, v in [('Avances accordées', kpi.count), ('Montant décaissé', kpi.lent|dt ~ ' DT'), ('Encours', kpi.outstanding|dt ~ ' DT'), ('Taux de remboursement', (kpi.repay_rate ~ ' %') if kpi.repay_rate is not none else '—')] %}
+  <div class="card p-5"><div class="text-sm text-muted">{{ l }}</div><div class="text-2xl font-extrabold mt-2">{{ v }}</div></div>{% endfor %}
+</div>
+<div class="mt-5 grid lg:grid-cols-2 gap-5">
+  <div class="card p-5">
+    <b>Avances</b>
+    <table class="w-full text-sm mt-3"><thead class="text-left text-muted"><tr class="border-b border-line"><th class="py-2">Barbech</th><th>Date</th><th>Montant</th><th>Reste</th><th>Statut</th></tr></thead>
+    <tbody>{% for a in advances %}<tr class="border-b border-line/60"><td class="py-2"><a class="text-brand font-semibold" href="/partner/profiles/{{ a.user_id }}">{{ people[a.user_id].full_name }}</a></td><td>{{ a.created_at.strftime('%d/%m/%Y') }}</td><td>{{ a.amount_millimes|dt }}</td><td>{{ a.remaining_millimes|dt }}</td><td><span class="chip {{ {'repaid':'bg-brand-100 text-brand','late':'bg-danger/10 text-danger'}.get(a.status,'bg-gold/30') }}">{{ a.status }}</span></td></tr>
+    {% else %}<tr><td colspan="5" class="py-6 text-center text-muted">Mazel 7atta avance.</td></tr>{% endfor %}</tbody></table>
+  </div>
+  <div class="card p-5">
+    <b>Décisions sur dossiers</b>
+    <div class="mt-3 space-y-2">
+    {% for d in decisions %}
+      <a href="/partner/profiles/{{ d.target_id }}" class="flex items-center gap-3 rounded-xl border border-line p-3 hover:bg-brand-50">
+        <span class="chip {{ {'approve':'bg-brand-100 text-brand','decline':'bg-danger/10 text-danger'}.get(d.data.decision,'bg-gold/30') }}">{{ labels[d.data.decision] }}</span>
+        <span class="flex-1 text-sm"><b>{{ people[d.target_id].full_name if d.target_id in people else '#' ~ d.target_id }}</b> · {{ d.data.product }}{% if d.data.amount %} · {{ d.data.amount|dt }} DT{% endif %}</span>
+        <span class="text-xs text-muted">{{ d.created_at.strftime('%d/%m') }}</span>
+      </a>
+    {% else %}<p class="text-sm text-muted">Aucune décision encore. Ouvrez un profil pour décider.</p>{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

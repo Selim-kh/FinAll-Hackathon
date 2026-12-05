@@ -1,0 +1,29 @@
+{# Webcam QR scanner (html5-qrcode). raskQr.open(inputId, submit) fills the input with the card code. #}
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<div id="qr-modal" class="fixed inset-0 z-[70] bg-black/60 hidden items-center justify-center p-4">
+  <div class="card p-5 w-full max-w-md">
+    <div class="flex items-center justify-between mb-3"><b>Scanni el QR mta3 el carte</b>
+      <button type="button" class="text-muted" onclick="raskQr.close()">{{ icon('x','w-5 h-5') }}</button></div>
+    <div id="qr-reader" class="rounded-xl overflow-hidden"></div>
+    <p class="mt-3 text-xs text-muted">El QR fih ken el identifiant (RASKL:B-xxxxx). Ken ma t9rach, ekteb el code.</p>
+  </div>
+</div>
+<script>
+window.raskQr = {
+  scanner: null,
+  open(inputId, submit) {
+    const m = document.getElementById('qr-modal'); m.classList.remove('hidden'); m.classList.add('flex');
+    this.scanner = new Html5Qrcode('qr-reader');
+    this.scanner.start({facingMode: 'environment'}, {fps: 10, qrbox: 220}, text => {
+      const code = text.replace(/^RASKL:/, '');
+      const input = document.getElementById(inputId); input.value = code;
+      this.close();
+      if (submit && input.form) input.form.requestSubmit();
+    }).catch(() => { document.getElementById('qr-reader').innerHTML = '<p class="p-6 text-center text-danger">Webcam mouch disponible.</p>'; });
+  },
+  close() {
+    const m = document.getElementById('qr-modal'); m.classList.add('hidden'); m.classList.remove('flex');
+    if (this.scanner) { this.scanner.stop().catch(()=>{}); this.scanner = null; }
+  }
+};
+</script>

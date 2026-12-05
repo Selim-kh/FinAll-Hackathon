@@ -1,0 +1,32 @@
+{% extends "base_admin.html" %}
+{% block title %}Utilisateurs — Raskl{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-4">Utilisateurs</h1>
+<form class="card p-3 flex flex-wrap gap-2 mb-5">
+  <input name="q" value="{{ q }}" class="field flex-1 min-w-[200px]" placeholder="Esm, telifoun, email">
+  <select name="role" class="field w-48">{% for k, l in [('','Tous les rôles'),('collector','Barbecha'),('point','Points'),('partner','Partenaires'),('admin','Admins')] %}<option value="{{ k }}" {{ 'selected' if role == k }}>{{ l }}</option>{% endfor %}</select>
+  <button class="btn btn-soft h-12 px-5">Filtrer</button>
+</form>
+<div class="card overflow-x-auto">
+<table class="w-full text-sm">
+  <thead class="text-left text-muted"><tr class="border-b border-line"><th class="p-3">Nom</th><th>Rôle</th><th>Contact</th><th>Wilaya</th><th>Inscrit</th><th>Statut</th><th class="text-right p-3">Action</th></tr></thead>
+  <tbody>
+  {% for u in rows %}
+  <tr class="border-b border-line/60">
+    <td class="p-3"><b>{{ u.full_name }}</b>{% if u.active_card %} <span class="text-muted font-mono text-xs">{{ u.active_card.code }}</span>{% endif %}</td>
+    <td><span class="chip bg-line">{{ u.role }}</span></td>
+    <td>{{ u.phone or u.email or '—' }}</td>
+    <td>{{ u.governorate or '—' }}</td>
+    <td>{{ u.created_at.strftime('%d/%m/%Y') }}</td>
+    <td>{% if u.status == 'blocked' %}<span class="chip bg-danger/10 text-danger">bloqué</span>{% elif u.locked_until %}<span class="chip bg-gold/30">PIN verrouillé</span>{% else %}<span class="chip bg-brand-100 text-brand">actif</span>{% endif %}</td>
+    <td class="p-3 text-right">{% if u.id != user.id %}
+      <form method="post" action="/admin/users/{{ u.id }}/{{ 'unblock' if u.status == 'blocked' else ('unlock' if u.locked_until else 'block') }}" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn h-8 px-3 text-xs {{ 'btn-soft' if u.status == 'blocked' or u.locked_until else 'border border-danger/30 text-danger hover:bg-danger/10' }}">{{ 'Débloquer' if u.status == 'blocked' else ('Déverrouiller PIN' if u.locked_until else 'Bloquer') }}</button>
+      </form>{% endif %}</td>
+  </tr>
+  {% else %}<tr><td colspan="7" class="p-8 text-center text-muted">7atta 7ad.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

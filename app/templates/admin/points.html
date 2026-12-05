@@ -1,0 +1,32 @@
+{% extends "base_admin.html" %}
+{% block title %}Points — Raskl{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold">Points de collecte</h1>
+<p class="text-muted text-sm mb-5">Vérification KYB avant toute vente · score point (CA, barbecha actifs, régularité, paiements, ancienneté, documents).</p>
+<div class="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+{% for p in rows %}{% set o = owners.get(p.owner_user_id) %}{% set st = stats.get(p.id) %}
+<div class="card p-5 {{ 'ring-2 ring-gold' if not p.verified }}">
+  <div class="flex items-start gap-3">
+    <span class="w-11 h-11 rounded-xl grid place-items-center {{ 'bg-brand-100 text-brand' if p.verified else 'bg-gold/30 text-[#7A5600]' }}">{{ icon('store','w-5 h-5') }}</span>
+    <div class="flex-1"><b>{{ p.name }}</b><div class="text-xs text-muted">{{ p.governorate }}{{ ' · ' ~ p.address if p.address }}</div>
+      <div class="text-xs text-muted">{{ o.full_name if o }} · {{ o.phone if o }}</div></div>
+    {% if p.verified %}<span class="chip bg-brand-100 text-brand">{{ icon('check','w-3 h-3',3) }} vérifié</span>{% else %}<span class="chip bg-gold/30">en attente</span>{% endif %}
+  </div>
+  {% if st %}
+  <div class="mt-4 grid grid-cols-3 gap-2 text-center text-sm">
+    <div class="rounded-xl bg-brand-50 p-2"><b>{{ st.month.sales }}</b><div class="text-xs text-muted">ventes</div></div>
+    <div class="rounded-xl bg-brand-50 p-2"><b>{{ '%.0f'|format(st.month.kg) }}</b><div class="text-xs text-muted">kg</div></div>
+    <div class="rounded-xl bg-brand-50 p-2"><b>{{ st.score }}</b><div class="text-xs text-muted">score</div></div>
+  </div>
+  {% else %}
+  <div class="mt-4 rounded-xl bg-gold/15 p-3 text-xs">Documents: {{ 'reçus' if p.documents_ok else 'à contrôler (RNE, patente, CIN gérant)' }} · inscrit le {{ p.created_at.strftime('%d/%m/%Y') }}</div>
+  {% endif %}
+  <form method="post" action="/admin/points/{{ p.id }}/{{ 'suspend' if p.verified else 'verify' }}" class="mt-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if p.verified %}<button class="btn btn-soft h-10 w-full text-sm" onclick="return confirm('Suspendre {{ p.name }}?')">Suspendre</button>
+    {% else %}<button class="btn btn-green h-10 w-full">{{ icon('check','w-4 h-4') }} Vérifier w activer</button>{% endif %}
+  </form>
+</div>
+{% endfor %}
+</div>
+{% endblock %}

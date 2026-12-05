@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="{{ 'ar' if lang == 'ar' else ('fr' if lang == 'fr' else 'aeb-Latn') }}" dir="{{ dir }}">
+<head>
+  {% include "_head.html" %}
+  <title>{% block title %}Raskl — {{ t('tagline') }}{% endblock %}</title>
+</head>
+<body class="bg-white" hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'>
+
+  {# 1. top bar #}
+  <div class="bg-brand text-white text-xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-9 flex items-center justify-between">
+      <div class="flex items-center gap-4">
+        <span class="flex items-center gap-1.5">{{ icon('phone', 'w-3.5 h-3.5') }} +216 71 000 000</span>
+        <span class="hidden sm:inline opacity-80">·</span>
+        <span class="hidden sm:inline">{{ t('aslema') }}! 👋 {{ t('slogan') }}</span>
+      </div>
+      <div class="flex items-center gap-1">
+        {% for code, label in [('darija','Darija'),('fr','FR'),('ar','ع')] %}
+          <a href="/lang/{{ code }}" class="px-2 py-0.5 rounded {{ 'bg-white/20 font-semibold' if lang == code else 'opacity-80 hover:opacity-100' }}">{{ label }}</a>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  {# 2. navbar #}
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-line" x-data="{open:false}">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-[72px] flex items-center justify-between">
+      <a href="/" class="flex items-center gap-2.5">
+        <span class="w-10 h-10 rounded-full bg-brand grid place-items-center"><img src="/static/img/logo.svg" class="w-8 h-8" alt=""></span>
+        <span class="text-2xl font-extrabold text-brand tracking-tight">Raskl</span>
+      </a>
+      <nav class="hidden lg:flex items-center gap-7 text-[15px] font-medium text-ink">
+        <a href="/" class="hover:text-brand-600 {{ 'text-brand-600' if request.url.path == '/' }}">{{ t('nav_home') }}</a>
+        <a href="/services" class="hover:text-brand-600 {{ 'text-brand-600' if request.url.path == '/services' }}">{{ t('nav_services') }}</a>
+        <a href="/#kifech" class="hover:text-brand-600">{{ t('nav_how') }}</a>
+        <a href="/tartib" class="hover:text-brand-600 {{ 'text-brand-600' if request.url.path == '/tartib' }}">{{ t('nav_ranking') }}</a>
+        <a href="/#partenaires" class="hover:text-brand-600">{{ t('nav_partners') }}</a>
+      </nav>
+      <div class="hidden lg:flex items-center gap-3">
+        {% if user %}
+          <a href="{{ home_url or '/c' }}" class="btn btn-green px-5 h-11">{{ icon('grid','w-4 h-4') }} Dashboard</a>
+        {% else %}
+          <a href="/auth/login" class="btn btn-outline px-5 h-11">{{ t('nav_login') }}</a>
+          <a href="/auth/register" class="btn btn-green px-5 h-11">{{ t('nav_register') }}</a>
+        {% endif %}
+      </div>
+      <button class="lg:hidden p-2" @click="open=!open" aria-label="Menu">{{ icon('menu','w-6 h-6') }}</button>
+    </div>
+    <div class="lg:hidden border-t border-line px-4 pb-4" x-show="open" x-cloak>
+      <a href="/" class="block py-3 font-medium">{{ t('nav_home') }}</a>
+      <a href="/services" class="block py-3 font-medium">{{ t('nav_services') }}</a>
+      <a href="/#kifech" class="block py-3 font-medium" @click="open=false">{{ t('nav_how') }}</a>
+      <a href="/tartib" class="block py-3 font-medium">{{ t('nav_ranking') }}</a>
+      <div class="grid grid-cols-2 gap-3 pt-2">
+        <a href="/auth/login" class="btn btn-outline h-11">{{ t('nav_login') }}</a>
+        <a href="/auth/register" class="btn btn-green h-11">{{ t('nav_register') }}</a>
+      </div>
+    </div>
+  </header>
+
+  {% include "partials/flash.html" %}
+  <main>{% block content %}{% endblock %}</main>
+
+  {# 13. footer #}
+  <footer class="bg-[#0B2E1C] text-[#CFE3D6]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-14 grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
+      <div>
+        <div class="flex items-center gap-2.5 mb-4">
+          <span class="w-10 h-10 rounded-full bg-brand grid place-items-center"><img src="/static/img/logo.svg" class="w-8 h-8" alt=""></span>
+          <span class="text-2xl font-extrabold text-white">Raskl</span>
+        </div>
+        <p class="text-sm leading-relaxed opacity-90">Raskl men « raskala », el recyclage bel darija. Kol bi3a tetsajjel w twalli preuve de revenu.</p>
+        <p class="mt-4 text-sm font-semibold text-lime-brand">{{ t('slogan') }}</p>
+      </div>
+      <div>
+        <h4 class="text-white font-semibold mb-4">Raskl</h4>
+        <ul class="space-y-2.5 text-sm">
+          <li><a href="/services" class="hover:text-white">{{ t('nav_services') }}</a></li>
+          <li><a href="/#kifech" class="hover:text-white">{{ t('nav_how') }}</a></li>
+          <li><a href="/tartib" class="hover:text-white">{{ t('nav_ranking') }}</a></li>
+          <li><a href="/#faq" class="hover:text-white">FAQ</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4 class="text-white font-semibold mb-4">Compte</h4>
+        <ul class="space-y-2.5 text-sm">
+          <li><a href="/auth/register?role=collector" class="hover:text-white">{{ t('role_collector') }}</a></li>
+          <li><a href="/auth/register?role=point" class="hover:text-white">{{ t('role_point') }}</a></li>
+          <li><a href="/auth/login?role=partner" class="hover:text-white">{{ t('role_partner') }}</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4 class="text-white font-semibold mb-4">Ekhdem m3ana</h4>
+        <ul class="space-y-2.5 text-sm">
+          <li class="flex items-center gap-2">{{ icon('phone','w-4 h-4') }} +216 71 000 000</li>
+          <li class="flex items-center gap-2">{{ icon('map-pin','w-4 h-4') }} Tounes, Tunisie</li>
+          <li class="flex items-center gap-2">{{ icon('help','w-4 h-4') }} {{ t('help') }}: 3aweni@raskl.tn</li>
+        </ul>
+      </div>
+    </div>
+    <div class="border-t border-white/10">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-5 text-xs flex flex-col sm:flex-row gap-2 justify-between opacity-80">
+        <span>© 2026 Raskl · FINALL — Finance for all. Raskl mouch banka: el khadamet el meliya m3a partenaires agréés BCT.</span>
+        {% if demo_mode %}<span>Mode démo: flous w données simulées.</span>{% endif %}
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

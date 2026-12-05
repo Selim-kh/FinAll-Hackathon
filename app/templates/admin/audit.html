@@ -1,0 +1,21 @@
+{% extends "base_admin.html" %}
+{% block title %}Audit — Raskl{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-end justify-between gap-3 mb-5">
+  <div><h1 class="text-2xl font-bold">Journal d'audit</h1><p class="text-muted text-sm">Kol action sensible: connexion, vente, PIN, wallet, décision TrustAI, consentement. Lecture seule.</p></div>
+  <form class="flex gap-2"><select name="action" class="field w-64"><option value="">Toutes les actions</option>{% for a in actions %}<option {{ 'selected' if a == action }}>{{ a }}</option>{% endfor %}</select><button class="btn btn-soft h-12">Filtrer</button></form>
+</div>
+<div class="card overflow-x-auto">
+<table class="w-full text-sm">
+  <thead class="text-left text-muted"><tr class="border-b border-line"><th class="p-3">Date</th><th>Acteur</th><th>Action</th><th>Cible</th><th>Détails</th><th>IP</th></tr></thead>
+  <tbody>{% for r in rows %}<tr class="border-b border-line/60">
+    <td class="p-3 whitespace-nowrap">{{ r.created_at.strftime('%d/%m %H:%M:%S') }}</td>
+    <td>{{ actors[r.actor_id].full_name if r.actor_id in actors else '—' }}</td>
+    <td><span class="chip bg-brand-100 text-brand font-mono">{{ r.action }}</span></td>
+    <td>{{ r.target_type or '' }}{{ ' #' ~ r.target_id if r.target_id }}</td>
+    <td class="text-xs text-muted font-mono max-w-xs truncate">{{ r.data|tojson if r.data }}</td>
+    <td class="text-xs text-muted">{{ r.ip or '' }}</td>
+  </tr>{% else %}<tr><td colspan="6" class="p-8 text-center text-muted">Vide.</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+{% endblock %}

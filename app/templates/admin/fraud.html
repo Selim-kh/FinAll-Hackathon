@@ -1,0 +1,50 @@
+{% extends "base_admin.html" %}
+{% block title %}TrustAI — Raskl{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-end justify-between gap-3 mb-4">
+  <div><h1 class="text-2xl font-bold flex items-center gap-2">{{ icon('shield','w-6 h-6 text-brand') }} TrustAI — file de vérification</h1>
+  <p class="text-muted text-sm">Règles explicables + score d'anomalie. Décision toujours humaine: valider (paiement + points) walla rejeter.</p></div>
+</div>
+<div class="flex flex-wrap gap-2 mb-5">
+  {% for k, l in [('pending','À traiter'),('validated','Validées'),('rejected','Rejetées'),('','Toutes')] %}
+  <a href="/admin/fraud?status={{ k }}" class="chip px-4 py-2 {{ 'bg-brand text-white' if status == k else 'bg-white border border-line' }}">{{ l }}</a>{% endfor %}
+</div>
+<div class="space-y-4">
+{% for a in alerts %}{% set s = sales[a.sale_id] %}
+<div class="card p-5 grid lg:grid-cols-[1fr_320px] gap-5 {{ 'ring-2 ring-gold' if a.status == 'contested' }}">
+  <div>
+    <div class="flex flex-wrap items-center gap-2">
+      <b class="text-lg">Vente #{{ s.id }}</b>
+      <span class="chip {{ 'bg-danger/10 text-danger' if a.risk_level == 'high' else 'bg-gold/30' }}">Risque {{ a.risk_level }} · {{ '%.2f'|format(a.risk_score) }}</span>
+      <span class="chip bg-line">{{ a.status }}</span>
+      <span class="text-xs text-muted">{{ a.created_at.strftime('%d/%m/%Y %H:%M') }} · {{ points[s.point_id].name }} · {{ a.model_version }}</span>
+    </div>
+    <div class="mt-3 grid sm:grid-cols-2 gap-4 text-sm">
+      <div><div class="text-muted text-xs mb-1">Barbecha</div>{% for p in s.participants %}<div><b>{{ people[p.collector_id].full_name }}</b> · {{ p.share_pct }}% · {{ people[p.collector_id].governorate }}</div>{% endfor %}</div>
+      <div><div class="text-muted text-xs mb-1">Ticket ({{ s.total_millimes|dt }} DT · {{ s.payment_method }})</div>{% for it in s.items %}<div>{{ mats[it.material_id].name_darija }}: <b>{{ it.weight_g|kg }} kg</b> × {{ it.price_per_kg_millimes|dt }}{% if it.photo_path %} · <a class="text-brand underline" href="{{ it.photo_path }}" target="_blank">photo</a>{% endif %}</div>{% endfor %}</div>
+    </div>
+    <div class="mt-3"><div class="text-muted text-xs mb-1">Pourquoi TrustAI a bloqué</div>
+      <ul class="space-y-1">{% for r in a.reasons or [] %}<li class="flex gap-2 text-sm">{{ icon('zap','w-4 h-4 text-danger shrink-0 mt-0.5') }} {{ r }}</li>{% endfor %}</ul>
+    </div>
+    {% if a.note %}<div class="mt-3 rounded-xl bg-gold/15 p-3 text-sm"><b>{{ 'Contestation du barbech' if a.status == 'contested' else 'Note' }}:</b> {{ a.note }}</div>{% endif %}
+  </div>
+  <div class="rounded-2xl bg-brand-50 p-4">
+    {% if s.status == 'flagged' %}
+    <form method="post" class="space-y-3" x-data="{note: ''}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <textarea name="note" x-model="note" rows="3" class="field !h-auto py-2" placeholder="Note (ex: vérifié par appel au point, photo OK)"></textarea>
+      <div class="grid grid-cols-2 gap-2">
+        <button formaction="/admin/fraud/{{ s.id }}/validate" class="btn btn-green h-11">{{ icon('check','w-4 h-4') }} Valider</button>
+        <button formaction="/admin/fraud/{{ s.id }}/reject" class="btn h-11 bg-danger text-white" onclick="return confirm('Rejeter la vente #{{ s.id }}?')">{{ icon('x','w-4 h-4') }} Rejeter</button>
+      </div>
+    </form>
+    {% else %}
+    <div class="text-sm"><b>Décision:</b> {{ a.status }}{% if a.reviewed_at %} · {{ a.reviewed_at.strftime('%d/%m %H:%M') }}{% endif %}<br><span class="text-muted">Vente: {{ s.status }}</span></div>
+    {% endif %}
+  </div>
+</div>
+{% else %}
+<div class="card p-10 text-center text-muted">{{ icon('check-circle','w-10 h-10 mx-auto text-brand') }}<p class="mt-2">Ma fama 7atta alerte hna.</p></div>
+{% endfor %}
+</div>
+{% endblock %}

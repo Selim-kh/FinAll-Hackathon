@@ -1,0 +1,17 @@
+<form hx-post="/auth/otp/verify" hx-target="#auth-form" hx-swap="innerHTML" class="space-y-5 text-center" autocomplete="off"
+      x-data="{code:''}">
+  <span class="mx-auto w-16 h-16 rounded-full bg-brand-100 text-brand grid place-items-center">{{ icon('phone','w-8 h-8') }}</span>
+  <div>
+    <h3 class="text-xl font-bold">{{ t('otp_title') }}</h3>
+    <p class="text-muted text-sm mt-1">{{ t('otp_sub', phone='+216 ' ~ phone[:2] ~ ' ' ~ phone[2:5] ~ ' ' ~ phone[5:]) }}</p>
+  </div>
+  {% if error %}<div class="rounded-xl bg-danger/10 text-danger px-4 py-3 text-sm font-medium">{{ error }}</div>{% endif %}
+  {% if demo_otp %}
+  <div class="rounded-xl bg-gold/15 border border-gold/40 px-4 py-3 text-sm">
+    {{ t('otp_demo') }} <b class="text-lg tracking-[.3em] ml-1">{{ demo_otp }}</b>
+  </div>
+  {% endif %}
+  <input name="otp" x-model="code" required inputmode="numeric" maxlength="6" autofocus
+         class="field text-center text-3xl font-bold tracking-[.6em] h-16" placeholder="••••••">
+  <button class="btn btn-green w-full h-14 text-base disabled:opacity-40" :disabled="code.length < 6">{{ icon('check','w-5 h-5') }} {{ t('otp_submit') }}</button>
+</form>
