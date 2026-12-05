@@ -49,6 +49,7 @@ class ScoreSnapshot(TimestampMixin, Base):
     total: Mapped[int] = mapped_column(Integer)
     confidence: Mapped[float] = mapped_column(Float)
     breakdown: Mapped[list] = mapped_column(JSON, default=list)
+    reason: Mapped[str | None] = mapped_column(String(80))  # the event that moved the score
 
 
 class VoiceLog(TimestampMixin, Base):

@@ -7,26 +7,29 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import require_role, verify_csrf
-from app.models import (Consent, FraudAlert, InsuranceContrib, Material, Partner, PointsLedger, Referral, Sale,
-                        SaleParticipant, SavingsGoal, User, WalletTransaction)
-from app.services import audit, insights, scoring, voice
+from app.models import (CollectionPoint, Consent, FraudAlert, InsuranceContrib, Material, Partner, PointsLedger,
+                        Referral, Report, Sale, SaleParticipant, SavingsGoal, User, WalletTransaction)
+from app.services import audit, images, insights, scoring, voice
 from app.services import sales as sales_svc
 from app.services import wallet as wallet_svc
 from app.services.accounts import AuthError, check_pin
 from app.services.cards import card_payload, qr_data_uri, qr_png
 from app.services.dashboard import collector_dashboard
 from app.i18n import t as tr
-from app.templating import flash, render
+from app.templating import flash, money_done, render
 
 router = APIRouter(prefix="/c")
 guard = require_role("collector")
 
-REWARDS = [  # points catalogue (illustrative, sponsors)
-    ("gloves", "Gants de protection", 150, "shield"),
-    ("bags", "5 sacs solides", 250, "recycle"),
-    ("discount", "Remise 10 % 3and partenaire", 300, "coins"),
-    ("transport", "Ticket transport (jem3a)", 400, "map-pin"),
-    ("cart", "Charrette jdida", 2000, "store"),
+# Milestone gifts: reached with points EARNED (lifetime). Claiming a gift never removes points:
+# it is pure encouragement, the counter only goes up (and points never enter the financial score).
+MILESTONES = [
+    (100, "kit", "Kit Raskl: gants + gilet", "shield", "Te5ou-h men ay point de collecte"),
+    (250, "bags", "10 sacs solides", "recycle", "3and el point mte3ek"),
+    (500, "voucher10", "Bon d'achat 10 DT", "gift", "Supermarché partenaire (démo)"),
+    (1000, "transport", "Abonnement transport 1 chhar", "map-pin", "Transtu / SNTRI (démo)"),
+    (2000, "voucher50", "Bon d'achat 50 DT", "gift", "Supermarché partenaire (démo)"),
+    (5000, "cart", "Charrette jdida", "store", "Sponsor (démo)"),
 ]
 LEVELS = [("green", "Green", 0), ("silver", "Silver", 500), ("gold", "Gold", 2000)]
 
@@ -52,53 +55,115 @@ def page(request, db, user, name, active, **ctx):
 
 @router.get("")
 def dashboard(request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
-    return page(request, db, user, "collector/dashboard.html", "home")
+    from app.services import ratings
+    if scoring.record(db, user, "Mise à jour (wa9t t3adda)"):  # e.g. a new active month: keep the card in step
+        db.commit()
+    return page(request, db, user, "collector/dashboard.html", "home", rp=ratings.pending(db, user),
+                my_rating=ratings.summary(db, user.id))
+
+
+@router.post("/rate/{sale_id}", dependencies=[Depends(verify_csrf)])
+async def rate(sale_id: int, request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
+    from app.services import ratings
+    form = await request.form()
+    try:
+        stars = 0 if form.get("skip") else int(form.get("stars") or 0)
+        if not form.get("skip") and not 1 <= stars <= 5:
+            raise ratings.RatingError("A5tar bin 1 w 5 étoiles")
+        ratings.rate(db, user, sale_id, stars, "" if form.get("skip") else form.get("comment", ""))
+    except (ValueError, ratings.RatingError) as exc:
+        flash(request, str(exc), "err")
+        return _back("/c")
+    db.commit()
+    flash(request, "Ya3tik essa7a, el ta9yim tsajjel." if stars else "Ok, ba3d.")
+    return _back("/c")
 
 
 # ------------------------------------------------------------------ wallet (Flousi)
 
 @router.get("/wallet")
-def wallet(request: Request, tab: str = "withdraw", amount: str = "", provider: str = "",
-           user: User = Depends(guard), db: Session = Depends(get_db)):
+def wallet(request: Request, tab: str = "withdraw", amount: str = "", provider: str = "", flow: str = "",
+           period: str = "30", user: User = Depends(guard), db: Session = Depends(get_db)):
+    from datetime import timedelta
     w = wallet_svc.get_wallet(db, user)
-    txs = db.scalars(select(WalletTransaction).where(WalletTransaction.wallet_id == w.id)
-                     .order_by(WalletTransaction.created_at.desc(), WalletTransaction.id.desc()).limit(40)).all()
+    every = db.scalars(select(WalletTransaction).where(WalletTransaction.wallet_id == w.id)
+                       .order_by(WalletTransaction.created_at.desc(), WalletTransaction.id.desc())).all()
+    # balance right after each operation (walk back from the current balance)
+    after, run = {}, w.balance_millimes
+    for t in every:
+        after[t.id] = run
+        run -= t.amount_millimes
     month = datetime.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    month_in = sum(t.amount_millimes for t in txs if t.amount_millimes > 0 and t.created_at >= month)
-    month_out = -sum(t.amount_millimes for t in txs if t.amount_millimes < 0 and t.created_at >= month)
-    return page(request, db, user, "collector/wallet.html", "wallet", w=w, txs=txs, tab=tab, amount=amount,
+    month_in = sum(t.amount_millimes for t in every if t.amount_millimes > 0 and t.created_at >= month)
+    month_out = -sum(t.amount_millimes for t in every if t.amount_millimes < 0 and t.created_at >= month)
+    days = {"7": 7, "30": 30, "90": 90}.get(period)
+    txs = [t for t in every if (not days or t.created_at >= datetime.now() - timedelta(days=days))
+           and (flow != "in" or t.amount_millimes > 0) and (flow != "out" or t.amount_millimes < 0)]
+    p_in = sum(t.amount_millimes for t in txs if t.amount_millimes > 0)
+    p_out = -sum(t.amount_millimes for t in txs if t.amount_millimes < 0)
+    # money the points still owe me (« nkhalles ba3d »)
+    owed = db.execute(select(Sale, CollectionPoint.name).join(SaleParticipant)
+                      .join(CollectionPoint, CollectionPoint.id == Sale.point_id)
+                      .where(SaleParticipant.collector_id == user.id, Sale.status == "confirmed",
+                             Sale.paid.is_(False)).order_by(Sale.confirmed_at)).all()
+    return page(request, db, user, "collector/wallet.html", "wallet", w=w, txs=txs[:200], tab=tab, amount=amount,
                 provider=provider, month_in=month_in, month_out=month_out, providers=wallet_svc.BILL_PROVIDERS,
-                operators=wallet_svc.OPERATORS, cap=wallet_svc.LEVEL1_CAP)
+                operators=wallet_svc.OPERATORS, cap=wallet_svc.LEVEL1_CAP, after=after, flow=flow, period=period,
+                p_in=p_in, p_out=p_out, owed=owed, n_all=len(txs))
 
 
 @router.post("/wallet/{action}", dependencies=[Depends(verify_csrf)])
 async def wallet_action(action: str, request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
+    """Send / pay a bill / phone top-up. Cash withdrawal is NOT here: it happens at a collection point
+    (the agent asks the PIN on his screen) or at the partner ATM (demo)."""
     form = await request.form()
+    if action not in ("send", "bill", "topup"):
+        return _back("/c/wallet")
     back = f"/c/wallet?tab={action}"
     if (r := _pin(request, db, user, form.get("pin", ""), back)):
         return r
+    w = wallet_svc.get_wallet(db, user)
+    before = w.balance_millimes
     try:
         amount = wallet_svc.parse_amount(form.get("amount", ""))
-        if action == "withdraw":
-            wallet_svc.withdraw(db, user, amount)
-            msg = f"Sa7bt {amount / 1000:.2f} DT. Okhth-hom 3and el point walla l'agent."
-        elif action == "send":
+        lines = [("Montant", -amount)]
+        if action == "send":
             target = wallet_svc.transfer(db, user, form.get("to", ""), amount)
-            msg = f"Ba3tht {amount / 1000:.2f} DT l {target.full_name}."
+            title = f"Ba3tht {amount / 1000:.2f} DT l {target.full_name}"
+            lines = [(f"L {target.full_name}", -amount), ("Frais (1 %)", -wallet_svc.transfer_fee(amount))]
         elif action == "bill":
             wallet_svc.pay_bill(db, user, form.get("provider", ""), form.get("ref", ""), amount)
-            msg = f"Factourat {form.get('provider')} tkhalset ({amount / 1000:.2f} DT)."
-        elif action == "topup":
-            wallet_svc.topup(db, user, form.get("operator", ""), form.get("phone", ""), amount)
-            msg = f"Recharge {form.get('operator')} {amount / 1000:.2f} DT temmet."
+            title = f"Factourat {form.get('provider')} tkhalset"
+            lines = [(f"Factoura {form.get('provider')}", -amount)]
         else:
-            return _back("/c/wallet")
+            wallet_svc.topup(db, user, form.get("operator", ""), form.get("phone", ""), amount)
+            title = f"Recharge {form.get('operator')} temmet"
+            lines = [(f"Recharge {form.get('operator')}", -amount)]
+        scoring.record(db, user, title)
         db.commit()
-        flash(request, msg)
+        main_tx = db.scalar(select(WalletTransaction).where(WalletTransaction.wallet_id == w.id,
+                                                            WalletTransaction.type.in_(("bill", "topup", "transfer_out")))
+                            .order_by(WalletTransaction.id.desc()))
+        money_done(request, title, before, w.balance_millimes, lines,
+                   receipt=f"/c/wallet/tx/{main_tx.id}/receipt.pdf" if main_tx else None)
     except wallet_svc.WalletError as exc:
         db.rollback()
         flash(request, str(exc), "err")
     return _back(back)
+
+
+@router.get("/wallet/tx/{tx_id}/receipt.pdf")
+def receipt_pdf(tx_id: int, request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
+    """Reçu PDF of one wallet operation — only the owner of the wallet can download it."""
+    from app.services import receipts
+    w = wallet_svc.get_wallet(db, user)
+    tx = db.get(WalletTransaction, tx_id)
+    if not tx or tx.wallet_id != w.id:
+        return Response(status_code=404)
+    audit.log(db, "receipt_downloaded", actor_id=user.id, target_type="tx", target_id=tx.id)
+    db.commit()
+    return Response(receipts.transaction_pdf(db, user, tx), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="raskl-recu-{tx.id}.pdf"'})
 
 
 # ------------------------------------------------------------------ sales (3amaliyeti)
@@ -116,8 +181,10 @@ def sales(request: Request, user: User = Depends(guard), db: Session = Depends(g
                          .order_by(Sale.created_at.desc()).limit(50)).all()
     mats = {m.id: m for m in db.scalars(select(Material))}
     alerts = {a.sale_id: a for a in db.scalars(select(FraudAlert).where(FraudAlert.sale_id.in_([s.id for s in history])))}
+    points = {p.id: p for p in db.scalars(select(CollectionPoint))}
+    reported = set(db.scalars(select(Report.sale_id).where(Report.reporter_id == user.id)))
     return page(request, db, user, "collector/sales.html", "sales", history=history, pending=_pending_sales(db, user),
-                mats=mats, alerts=alerts)
+                mats=mats, alerts=alerts, points=points, reported=reported, reasons=REPORT_REASONS)
 
 
 @router.get("/sales/pending")
@@ -162,24 +229,145 @@ async def sale_contest(sale_id: int, request: Request, user: User = Depends(guar
     return _back("/c/sales")
 
 
+# ------------------------------------------------------------------ declare a sale (collector side)
+
+REPORT_REASONS = {
+    "not_paid": "Ma khallasnich",
+    "wrong_weight": "Wazn ghalet",
+    "fake_photo": "Taswira mzayfa",
+    "no_material": "El matière mouch mawjouda",
+    "behaviour": "Mou3amla khayba",
+    "other": "7aja okhra",
+}
+
+
+@router.get("/declare")
+def declare_page(request: Request, point: int = 0, user: User = Depends(guard), db: Session = Depends(get_db)):
+    points = db.scalars(select(CollectionPoint).where(CollectionPoint.verified.is_(True))
+                        .order_by(CollectionPoint.governorate != (user.governorate or ""), CollectionPoint.name)).all()
+    tariffs = {p.id: sales_svc.prices(db, p.id) for p in points}
+    chosen = point if any(p.id == point for p in points) else (points[0].id if points else 0)
+    return page(request, db, user, "collector/declare.html", "declare", points=points, tariffs=tariffs,
+                mats=sales_svc.materials(db), chosen=chosen)
+
+
+@router.post("/ai/photo", dependencies=[Depends(verify_csrf)])
+async def ai_photo(request: Request, user: User = Depends(guard)):
+    """Live preview while declaring: what the AI sees in a photo (nothing is stored)."""
+    import io
+
+    from PIL import Image, ImageOps
+
+    from app.services import material_ai
+    form = await request.form()
+    up = form.get("photo")
+    data = await up.read() if up is not None and hasattr(up, "read") else b""
+    if not data or len(data) > images.MAX_BYTES:
+        return JSONResponse({"ok": False})
+    try:
+        img = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
+    except Exception:
+        return JSONResponse({"ok": False})
+    r = material_ai.predict(img)
+    if not r:
+        return JSONResponse({"ok": False})
+    return JSONResponse({"ok": True, **r, "label": material_ai.LABELS[r["code"]]})
+
+
+@router.post("/declare", dependencies=[Depends(verify_csrf)])
+async def declare_submit(request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
+    form = await request.form()
+    point = db.get(CollectionPoint, int(form.get("point_id") or 0))
+    if not point:
+        flash(request, "A5tar el point de collecte.", "err")
+        return _back("/c/declare")
+    try:
+        lines = []
+        for m in sales_svc.materials(db):
+            raw = str(form.get(f"kg_{m.id}") or "").replace(",", ".").strip()
+            kg = float(raw) if raw else 0
+            if kg > 0:
+                lines.append({"material_id": m.id, "kg": kg, "photo": await images.save_upload(form.get(f"photo_{m.id}"))})
+
+        def num(k):
+            try:
+                return float(form.get(k)) if form.get(k) else None
+            except ValueError:
+                return None
+        sale = sales_svc.declare(db, user, point, lines, form.get("note", ""), num("lat"), num("lng"),
+                                 form.get("client_uuid") or None)
+        db.commit()
+    except (sales_svc.SaleError, images.PhotoError, ValueError) as exc:
+        db.rollback()
+        flash(request, str(exc) if not isinstance(exc, ValueError) or isinstance(exc, images.PhotoError)
+              else "Wazn mouch s7i7.", "err")
+        return _back("/c/declare")
+    flash(request, f"Déclaration #{sale.id} tba3thet l {point.name}. Ki yjawbek, tjik notification hna.")
+    return _back("/c/sales")
+
+
+@router.post("/sales/{sale_id}/report", dependencies=[Depends(verify_csrf)])
+async def sale_report(sale_id: int, request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
+    form = await request.form()
+    sale = db.scalar(select(Sale).join(SaleParticipant)
+                     .where(Sale.id == sale_id, SaleParticipant.collector_id == user.id))
+    reason = form.get("reason")
+    if not sale or reason not in REPORT_REASONS:
+        flash(request, "A5tar sbab el signalement.", "err")
+        return _back("/c/sales")
+    owner = db.get(CollectionPoint, sale.point_id).owner_user_id
+    if db.scalar(select(Report.id).where(Report.reporter_id == user.id, Report.sale_id == sale.id)):
+        flash(request, "Deja 3malt signalement 3la el bi3a hedhi.", "err")
+        return _back("/c/sales")
+    db.add(Report(reporter_id=user.id, target_id=owner, sale_id=sale.id, reason=reason,
+                  message=(form.get("message") or "").strip()[:400] or None))
+    audit.log(db, "report_created", actor_id=user.id, target_type="sale", target_id=sale.id, reason=reason)
+    db.commit()
+    flash(request, "Signalement tba3eth. Équipe Raskl tchoufou w trod 3lik.")
+    return _back("/c/sales")
+
+
 # ------------------------------------------------------------------ score
 
 @router.get("/score")
 def score(request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
+    from app.services import ratings
+    if scoring.record(db, user, "Mise à jour (wa9t t3adda)"):
+        db.commit()
     res = scoring.compute(db, user)
     return page(request, db, user, "collector/score.html", "score", res=res, tiers=scoring.TIERS,
-                conf_label=scoring.confidence_label(res["confidence"]))
+                conf_label=scoring.confidence_label(res["confidence"]), hist=scoring.history(db, user.id),
+                my_rating=ratings.summary(db, user.id))
 
 
 # ------------------------------------------------------------------ goals + coach
 
 @router.get("/goals")
 def goals(request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
+    """Cha9a9ati: savings jars. Money put in a jar leaves the balance and is locked until the goal is reached."""
     goals = db.scalars(select(SavingsGoal).where(SavingsGoal.user_id == user.id)
                        .order_by(SavingsGoal.status, SavingsGoal.created_at.desc())).all()
     active = next((g for g in goals if g.status == "active"), None)
-    return page(request, db, user, "collector/goals.html", "goals", goals=goals,
-                coach=insights.coach(db, user, active), active_goal=active)
+    deposits = {}
+    for t in db.scalars(select(WalletTransaction).where(WalletTransaction.ref_type == "goal",
+                                                        WalletTransaction.ref_id.in_([g.id for g in goals] or [0]))
+                        .order_by(WalletTransaction.created_at.desc())):
+        deposits.setdefault(t.ref_id, []).append(t)
+    from app.services import planner
+    from app.services.accounts import GOALS
+    plans = {g.id: planner.plan(db, user, g) for g in goals if g.status == "active"}
+    main = GOALS.get(user.main_goal or "")
+    # the objective chosen at signup: show its plan until a jar exists for it
+    goal_kind = {"equipment": "cart", "family": "family", "house": "house", "health": "health"}.get(user.main_goal or "")
+    has_main = main and any((g.title == main[1] or (goal_kind and g.kind == goal_kind))
+                            and g.status in ("active", "done") for g in goals)
+    main_plan = planner.plan(db, user, target=main[2]) if main and not has_main else None
+    series = planner.weekly_income(db, user)
+    monthly = round(sum(series) / len(series) * 4.345) if series else 0
+    rates = planner.RATES.get(user.collector_profile or "main", planner.RATES["main"])
+    return page(request, db, user, "collector/goals.html", "goals", goals=goals, deposits=deposits,
+                plans=plans, main=main, main_plan=main_plan, monthly=monthly, rates=rates,
+                kinds=wallet_svc.JAR_KINDS, w=wallet_svc.get_wallet(db, user))
 
 
 @router.post("/goals", dependencies=[Depends(verify_csrf)])
@@ -191,11 +379,17 @@ async def goal_create(request: Request, user: User = Depends(guard), db: Session
     except wallet_svc.WalletError as exc:
         flash(request, str(exc), "err")
         return _back("/c/goals")
-    title = (form.get("title") or "").strip()[:120] or "Hadaf jdid"
-    db.add(SavingsGoal(user_id=user.id, title=title, target_millimes=target, monthly_plan_millimes=monthly))
+    n_open = db.scalar(select(func.count(SavingsGoal.id)).where(SavingsGoal.user_id == user.id,
+                                                                SavingsGoal.status == "active")) or 0
+    if n_open >= 3:
+        flash(request, "3andek deja 3 cha9a9at mafthou7in. Kammel we7da 9bal.", "err")
+        return _back("/c/goals")
+    kind = form.get("kind") if form.get("kind") in wallet_svc.JAR_KINDS else "other"
+    title = (form.get("title") or "").strip()[:120] or wallet_svc.JAR_KINDS[kind][0]
+    db.add(SavingsGoal(user_id=user.id, title=title, target_millimes=target, monthly_plan_millimes=monthly, kind=kind))
     audit.log(db, "goal_created", actor_id=user.id, title=title)
     db.commit()
-    flash(request, f"Hadaf jdid: {title}. Bon courage!")
+    flash(request, f"Cha9a9a jdida: {title}. Kol dinar t7ottou fiha yetkhabba lel hadaf.")
     return _back("/c/goals")
 
 
@@ -206,19 +400,23 @@ async def goal_action(goal_id: int, action: str, request: Request, user: User = 
     if (r := _pin(request, db, user, form.get("pin", ""), "/c/goals")):
         return r
     goal = db.get(SavingsGoal, goal_id)
+    w = wallet_svc.get_wallet(db, user)
+    before = w.balance_millimes
     try:
         if not goal or goal.user_id != user.id:
-            raise wallet_svc.WalletError("Hadaf mouch mawjoud.")
+            raise wallet_svc.WalletError("Cha9a9a mouch mawjouda.")
         if action == "save":
-            wallet_svc.save_to_goal(db, user, goal, wallet_svc.parse_amount(form.get("amount", "")))
-            msg = "Bravo! Zidt l hadfek." + (" 🎉 Wsolt l hadfek!" if goal.status == "done" else "")
+            amt = wallet_svc.save_to_goal(db, user, goal, wallet_svc.parse_amount(form.get("amount", "")))
+            title = "🎉 Wsolt l hadfek! Tnajjem tkassar el cha9a9a" if goal.status == "done"                 else f"Khabbit {amt / 1000:.2f} DT f « {goal.title} »"
+            lines = [(f"Cha9a9a: {goal.title}", -amt)]
         elif action == "break":
-            wallet_svc.break_goal(db, user, goal)
-            msg = "El flous rja3t lel wallet."
+            amt = wallet_svc.break_goal(db, user, goal)
+            title, lines = f"Kassart el cha9a9a « {goal.title} »", [("Men el cha9a9a", amt)]
         else:
             return _back("/c/goals")
+        scoring.record(db, user, title.replace("🎉 ", ""))
         db.commit()
-        flash(request, msg)
+        money_done(request, title, before, w.balance_millimes, lines)
     except wallet_svc.WalletError as exc:
         db.rollback()
         flash(request, str(exc), "err")
@@ -227,38 +425,52 @@ async def goal_action(goal_id: int, action: str, request: Request, user: User = 
 
 # ------------------------------------------------------------------ points + rewards
 
+def _earned(db: Session, user: User) -> int:
+    return db.scalar(select(func.coalesce(func.sum(PointsLedger.amount), 0))
+                     .where(PointsLedger.user_id == user.id, PointsLedger.status == "granted",
+                            PointsLedger.amount > 0)) or 0
+
+
+def gift_code(user: User, key: str) -> str:
+    import hashlib
+    return "RSK-" + hashlib.sha256(f"{user.id}:{key}:raskl".encode()).hexdigest()[:8].upper()
+
+
 @router.get("/points")
 def points(request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
     rows = db.scalars(select(PointsLedger).where(PointsLedger.user_id == user.id)
                       .order_by(PointsLedger.created_at.desc()).limit(40)).all()
-    balance = db.scalar(select(func.coalesce(func.sum(PointsLedger.amount), 0))
-                        .where(PointsLedger.user_id == user.id, PointsLedger.status == "granted"))
-    earned = db.scalar(select(func.coalesce(func.sum(PointsLedger.amount), 0))
-                       .where(PointsLedger.user_id == user.id, PointsLedger.status == "granted",
-                              PointsLedger.amount > 0))
+    earned = _earned(db, user)
     pending = db.scalar(select(func.coalesce(func.sum(PointsLedger.amount), 0))
-                        .where(PointsLedger.user_id == user.id, PointsLedger.status == "pending"))
+                        .where(PointsLedger.user_id == user.id, PointsLedger.status.in_(("pending", "locked"))))
+    claimed = {r.ref_id: r for r in db.scalars(select(PointsLedger).where(PointsLedger.user_id == user.id,
+                                                                          PointsLedger.reason == "gift"))}
     cur = [lv for lv in LEVELS if earned >= lv[2]][-1]
     nxt = next((lv for lv in LEVELS if lv[2] > earned), None)
-    return page(request, db, user, "collector/points.html", "points", rows=rows, balance=balance, earned=earned,
-                pending=pending, level=cur, next_level=nxt, rewards=REWARDS, levels=LEVELS)
+    next_gift = next((m for m in MILESTONES if m[0] > earned), None)
+    return page(request, db, user, "collector/points.html", "points", rows=rows, earned=earned, pending=pending,
+                level=cur, next_level=nxt, milestones=MILESTONES, claimed=claimed, next_gift=next_gift,
+                code=lambda key: gift_code(user, key), levels=LEVELS)
 
 
-@router.post("/points/redeem", dependencies=[Depends(verify_csrf)])
-async def redeem(request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
+@router.post("/points/claim", dependencies=[Depends(verify_csrf)])
+async def claim_gift(request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
     form = await request.form()
-    reward = next((r for r in REWARDS if r[0] == form.get("reward")), None)
-    balance = db.scalar(select(func.coalesce(func.sum(PointsLedger.amount), 0))
-                        .where(PointsLedger.user_id == user.id, PointsLedger.status == "granted"))
-    if not reward:
+    idx = next((i for i, m in enumerate(MILESTONES) if m[1] == form.get("gift")), None)
+    if idx is None:
         return _back("/c/points")
-    if balance < reward[2]:
-        flash(request, f"Lezmek {reward[2]} no9ta (3andek {balance}).", "err")
+    goal, key, name = MILESTONES[idx][:3]
+    if _earned(db, user) < goal:
+        flash(request, f"Mazel: lezmek {goal} no9ta (rba7t {_earned(db, user)}).", "err")
         return _back("/c/points")
-    db.add(PointsLedger(user_id=user.id, amount=-reward[2], reason="reward", status="granted"))
-    audit.log(db, "reward_redeemed", actor_id=user.id, reward=reward[0])
+    if db.scalar(select(PointsLedger.id).where(PointsLedger.user_id == user.id, PointsLedger.reason == "gift",
+                                               PointsLedger.ref_id == idx)):
+        flash(request, "Hedhi deja khdhitha.", "err")
+        return _back("/c/points")
+    db.add(PointsLedger(user_id=user.id, amount=0, reason="gift", ref_id=idx, status="granted"))  # 0: nothing spent
+    audit.log(db, "gift_claimed", actor_id=user.id, gift=key)
     db.commit()
-    flash(request, f"Mabrouk! « {reward[1]} » — te5ou-ha men el point de collecte mte3ek.")
+    flash(request, f"🎁 Mabrouk! « {name} » — code {gift_code(user, key)}. No9atek ma n9sitch.")
     return _back("/c/points")
 
 
@@ -337,6 +549,26 @@ async def services_action(action: str, request: Request, user: User = Depends(gu
     db.commit()
     flash(request, msg)
     return _back("/c/services")
+
+
+# ------------------------------------------------------------------ nearest points + do they pay well?
+
+@router.get("/nearby")
+def nearby(request: Request, lat: str = "", lng: str = "", user: User = Depends(guard),
+           db: Session = Depends(get_db)):
+    def f(v):
+        try:
+            return float(v)
+        except ValueError:
+            return None
+    la, ln = f(lat), f(lng)
+    rows = insights.nearby_points(db, la, ln, user.governorate)
+    from app.services import ratings
+    for r in rows:
+        r["rating"] = ratings.summary(db, r["point"].owner_user_id)
+        r["score"] = scoring.point_score(db, r["point"])["total"]
+    return page(request, db, user, "collector/nearby.html", "nearby", rows=rows, located=la is not None,
+                lat=la, lng=ln)
 
 
 # ------------------------------------------------------------------ hotspots

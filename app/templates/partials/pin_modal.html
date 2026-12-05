@@ -8,8 +8,8 @@
 <div x-data="{open:false}" class="contents">
   <button type="button" class="{{ cls }}" @click="if ($el.closest('form').reportValidity()) open = true">{{ label }}</button>
   <template x-if="open">
-    <div class="fixed inset-0 z-[70] bg-black/50 grid place-items-center p-4" @keydown.escape.window="open=false">
-      <div class="card p-6 sm:p-7 w-full max-w-sm" @click.outside="open=false">
+    <div class="fixed inset-0 z-[70] bg-black/50 grid place-items-center p-4" @keydown.escape.window="open=false" @click.self="open=false">
+      <div class="card p-6 sm:p-7 w-full max-w-sm">
         <div class="flex items-center justify-between mb-1">
           <h3 class="text-lg font-bold">{{ t('pin_submit') }}</h3>
           <button type="button" class="text-muted" @click="open=false" aria-label="Sakker">{{ icon('x','w-5 h-5') }}</button>

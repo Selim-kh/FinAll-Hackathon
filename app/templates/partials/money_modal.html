@@ -1,0 +1,40 @@
+{#
+  Button -> popup with the REAL calculation before the PIN:
+    rasid tawa − montant − frais = rasid ba3d   (PIN blocked if it goes below 0)
+  {% from "partials/money_modal.html" import money_confirm with context %}
+  {{ money_confirm('Ab3ath', balance=w.balance_millimes, fee='transfer', what='Transfert') }}
+  The enclosing form must have an input named "amount" (DT).
+#}
+{% from "partials/pin_keypad.html" import keypad with context %}
+{% macro money_confirm(label, balance, fee='', what='', cls='btn btn-green h-12 w-full', dest='', cap=0) %}
+<div x-data="moneyConfirm({{ balance }}, '{{ fee }}', {{ cap }})" class="contents">
+  <button type="button" class="{{ cls }}" @click="openIt($el)">{{ label }}</button>
+  <template x-if="open">
+    <div class="fixed inset-0 z-[70] bg-black/50 grid place-items-center p-4" @keydown.escape.window="open=false" @click.self="open=false">
+      <div class="card p-6 w-full max-w-sm">
+        <div class="flex items-center justify-between">
+          <h3 class="text-lg font-bold">{{ what or 'Ta2kid' }}</h3>
+          <button type="button" class="text-muted" @click="open=false" aria-label="Sakker">{{ icon('x','w-5 h-5') }}</button>
+        </div>
+        <div class="mt-4 rounded-2xl bg-brand-50 p-4 space-y-1.5 text-sm">
+          <div class="flex justify-between"><span class="text-muted">Rasidek tawa</span><b x-text="fmt(balance)"></b></div>
+          <div class="flex justify-between"><span class="text-muted">{{ dest or 'Montant' }}</span><b class="text-danger" x-text="'− ' + fmt(amount)"></b></div>
+          <div class="flex justify-between" x-show="feeAmt"><span class="text-muted">Frais (1 %, min 0.100, max 1 DT)</span><b class="text-danger" x-text="'− ' + fmt(feeAmt)"></b></div>
+          <div class="border-t border-line pt-2 flex justify-between text-base"><span class="font-semibold">Rasid ba3d</span>
+            <b :class="after < 0 ? 'text-danger' : 'text-brand-600'" x-text="fmt(after)"></b></div>
+        </div>
+        <template x-if="after < 0">
+          <div class="mt-4 rounded-xl bg-[#FDE8E8] text-danger p-3 text-sm font-semibold flex gap-2">{{ icon('lock','w-4 h-4 shrink-0 mt-0.5') }}
+            <span>Rasidek ma ykaffich: yonqsek <span x-text="fmt(-after)"></span>. Ma tnajjemch tkammel.</span></div>
+        </template>
+        <template x-if="after >= 0">
+          <div class="mt-5">
+            <p class="text-xs text-muted text-center mb-3">{{ icon('lock','w-3.5 h-3.5 inline') }} Ekteb el PIN mte3ek bech takked</p>
+            {{ keypad(submit_label='Akked') }}
+          </div>
+        </template>
+      </div>
+    </div>
+  </template>
+</div>
+{% endmacro %}

@@ -58,7 +58,8 @@ class SavingsGoal(TimestampMixin, Base):
     saved_millimes: Mapped[int] = mapped_column(Integer, default=0)
     monthly_plan_millimes: Mapped[int | None] = mapped_column(Integer)
     deadline: Mapped[date | None] = mapped_column(Date)
-    status: Mapped[str] = mapped_column(String(10), default="active")  # active|done
+    status: Mapped[str] = mapped_column(String(10), default="active")  # active|done|opened (cha9a9a broken at the goal)
+    kind: Mapped[str] = mapped_column(String(16), default="other")  # moto|cart|phone|family|house|health|other
 
     @property
     def pct(self) -> int:

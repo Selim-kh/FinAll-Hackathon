@@ -41,17 +41,63 @@
       <p class="mt-1 text-xs text-muted">18 sna walla akther</p>
     </div>
     <div>
-      <label class="label" for="referral_code">{{ t('f_referral') }}</label>
-      <input id="referral_code" name="referral_code" class="field uppercase tracking-wider" value="{{ data.referral_code or '' }}" placeholder="BR5123">
-      <p class="mt-1 text-xs text-muted">{{ icon('gift','w-3 h-3 inline') }} Bonus ba3d awel bi3a m2akda</p>
+      <label class="label" for="heard_from">{{ t('f_heard') }}</label>
+      <select id="heard_from" name="heard_from" required class="field">
+        <option value="">—</option>
+        {% for k, v in HEARD_FROM.items() %}<option value="{{ k }}" {{ 'selected' if data.heard_from == k }}>{{ v }}</option>{% endfor %}
+      </select>
     </div>
   </div>
+  {% if data.referral_code %}<input type="hidden" name="referral_code" value="{{ data.referral_code }}">
+  <div class="rounded-xl bg-brand-50 px-4 py-2.5 text-sm text-brand flex items-center gap-2">{{ icon('gift','w-4 h-4') }} Jit b lien mta3 sa7bek: bonus ba3d awel bi3a m2akda.</div>{% endif %}
+
+  <fieldset>
+    <legend class="label">{{ t('f_profile') }}</legend>
+    <div class="grid sm:grid-cols-3 gap-2">
+      {% for k, (title, sub) in PROFILES.items() %}
+      <label class="cursor-pointer">
+        <input type="radio" name="collector_profile" value="{{ k }}" class="peer sr-only" required {{ 'checked' if data.collector_profile == k }}>
+        <span class="block h-full rounded-xl border-[1.5px] border-line p-3 peer-checked:border-brand peer-checked:bg-brand-50 peer-checked:ring-2 peer-checked:ring-brand/20 hover:border-brand/50 transition">
+          <b class="block text-sm">{{ title }}</b><span class="text-xs text-muted">{{ sub }}</span>
+        </span>
+      </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend class="label">{{ t('f_goal') }}</legend>
+    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+      {% for k, g in GOALS.items() %}
+      <label class="cursor-pointer">
+        <input type="radio" name="main_goal" value="{{ k }}" class="peer sr-only" required {{ 'checked' if data.main_goal == k }}>
+        <span class="flex items-center gap-2 h-full rounded-xl border-[1.5px] border-line p-3 text-sm font-medium peer-checked:border-brand peer-checked:bg-brand-50 peer-checked:text-brand peer-checked:ring-2 peer-checked:ring-brand/20 hover:border-brand/50 transition">
+          {{ icon(g[4],'w-5 h-5 shrink-0') }} {{ g[0] }}
+        </span>
+      </label>
+      {% endfor %}
+    </div>
+    <p class="mt-1.5 text-xs text-muted">{{ icon('sparkles','w-3 h-3 inline') }} Nadaptiw el app 3lik: hadf tawfir, nsay7, services.</p>
+  </fieldset>
   {% else %}
   <div>
     <label class="label" for="address">{{ t('f_address') }}</label>
     <input id="address" name="address" class="field" value="{{ data.address or '' }}" placeholder="Rue..., Ettadhamen">
     <p class="mt-1 text-xs text-muted">{{ icon('shield','w-3 h-3 inline') }} El point yetverifa men admin Raskl (documents) 9bal ma ynajjem yekhdem.</p>
   </div>
+  <fieldset class="rounded-2xl border border-line p-4">
+    <legend class="px-1 font-semibold text-sm">Tarifet mte3ek (DT / kg)</legend>
+    <p class="text-xs text-muted mb-3">Enti t7added 9addech tkhalles el kilo. El ticket y7seb wa7dou (kg × prix), w el barbecha ychoufou tarifetek bech y9arnou. Tnajjem tbaddelhom ba3d fel « Tarifet ».</p>
+    {% set mk = market_prices() %}
+    <div class="grid grid-cols-2 gap-3">
+      {% for code, label, d0 in [('plastic','Plastique',600),('metal','Canettes (alu)',2000),('cardboard','Karton',150),('glass','Bellar',100)] %}{% set dflt = '%.3f'|format(mk.get(code, d0) / 1000) %}
+      <label class="block"><span class="text-sm">{{ label }}</span>
+        <div class="relative mt-1"><input name="price_{{ code }}" required title="Moyenne: {{ dflt }} DT/kg" inputmode="decimal" class="field pr-14 text-right font-bold" value="{{ data['price_' ~ code] or dflt }}">
+          <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted">DT/kg</span></div></label>
+      {% endfor %}
+    </div>
+    <p class="mt-2 text-xs text-muted">{{ icon('sparkles','w-3 h-3 inline') }} Les valeurs mektoubin = moyenne mta3 les points Raskl tawa. Tkhalles akther = barbecha akther yjiwek.</p>
+  </fieldset>
   {% endif %}
 
   <button class="btn btn-green w-full h-14 text-base">{{ t('f_continue') }} {{ icon('arrow-right','w-5 h-5') }}</button>

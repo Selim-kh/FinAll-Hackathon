@@ -1,3 +1,5 @@
+import time
+
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
@@ -5,6 +7,7 @@ from app.database import get_db
 from app.models import User
 
 ROLE_HOME = {"collector": "/c", "point": "/p", "partner": "/partner", "admin": "/admin"}
+BACKOFFICE_IDLE_SECONDS = 15 * 60  # admin / partner sessions expire after 15 min without a request
 
 
 class LoginRequired(Exception):
@@ -23,6 +26,12 @@ def current_user_optional(request: Request, db: Session = Depends(get_db)) -> Us
     if not user or user.status != "active":
         request.session.pop("user_id", None)
         return None
+    if user.role in ("admin", "partner"):
+        now, seen = time.time(), request.session.get("seen", 0)
+        if seen and now - seen > BACKOFFICE_IDLE_SECONDS:
+            request.session.clear()
+            return None
+        request.session["seen"] = now
     return user
 
 

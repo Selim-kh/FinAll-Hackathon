@@ -3,55 +3,101 @@
 <head>
   {% include "_head.html" %}
   <title>{% block title %}Raskl{% endblock %}</title>
+  {% block head %}{% endblock %}
 </head>
+{# One shell for every role: same sidebar design for barbech, point de collecte, admin and partner. #}
+{% set role = user.role %}
+{% set cur = active or nav %}
+{% set alerts_count = open_alerts() if role == 'admin' else 0 %}
+{% set inbox_count = point_inbox(user.id) if role == 'point' else 0 %}
+{% set menus = {
+  'collector': [(None, [('home','/c','home',t('side_home'))]),
+    ('Nbi3', [
+      ('declare','/c/declare','scale','Sajjel bi3a'), ('nearby','/c/nearby','map-pin','Points 9rib'), ('sales','/c/sales','ops',t('side_ops'))]),
+    ('Flousi', [
+      ('wallet','/c/wallet','wallet',t('side_wallet')), ('goals','/c/goals','target',t('side_goals')), ('services','/c/services','landmark',t('side_services'))]),
+    ('Ana', [
+      ('score','/c/score','trending-up','Score mte3i'), ('points','/c/points','star',t('side_points')), ('referral','/c/referral','users','Parrainage'),
+      ('voice','/c/voice','mic',t('side_voice')), ('more','/c/more','grid',t('side_more'))])],
+  'point': [('Bi3a', [
+      ('home','/p','home','Dashboard'), ('inbox','/p/inbox','bell','Talabat'), ('sale','/p#vente','scale','Bi3a jdida'), ('history','/p/history','bill','Historique')]),
+    ('Flous', [('wallet','/p/wallet','wallet','Wallet & cash')]),
+    ('Barbecha', [
+      ('new','/p/collectors/new','user','Sajjel barbech'), ('collectors','/p/collectors','users','Barbecha & cartes')]),
+    ('Point', [('prices','/p/prices','coins','Tarifet'), ('card','/p/card','card','Carte mte3i')])],
+  'admin': [('Pilotage', [
+      ('home','/admin','bar-chart','KPIs'), ('gov','/admin/governorates','trophy','Wileyet'), ('campaigns','/admin/campaigns','sparkles','Campagnes')]),
+    ('Contrôle', [
+      ('watch','/admin/watch','bell','À surveiller'), ('fraud','/admin/fraud','shield','TrustAI'), ('reports','/admin/reports','flag','Signalements'), ('points','/admin/points','store','Points de collecte'), ('users','/admin/users','users','Utilisateurs')]),
+    ('Sécurité', [('audit','/admin/audit','lock','Journal d\'audit')])],
+  'partner': [(None, [
+      ('home','/partner','users','Profils'), ('portfolio','/partner/portfolio','bar-chart','Portefeuille')])],
+} %}
+{% set space = {'collector': None, 'point': 'Point de collecte', 'admin': 'Admin Raskl', 'partner': 'Partenaire'}[role] %}
+{% set home = {'collector': '/c', 'point': '/p', 'admin': '/admin', 'partner': '/partner'}[role] %}
 <body class="bg-[#F3F8F4] min-h-screen" hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}' x-data="{side:false}">
 
-{% set nav = [
-  ('home','/c','home','side_home'),
-  ('wallet','/c/wallet','wallet','side_wallet'),
-  ('sales','/c/sales','ops','side_ops'),
-  ('points','/c/points','star','side_points'),
-  ('goals','/c/goals','target','side_goals'),
-  ('services','/c/services','landmark','side_services'),
-  ('voice','/c/voice','mic','side_voice'),
-  ('more','/c/more','grid','side_more'),
-] %}
-
 <div class="flex min-h-screen">
-  {# ---------- SIDEBAR (as in the inspiration image) ---------- #}
-  <div class="fixed inset-0 bg-black/40 z-40 lg:hidden" x-show="side" x-transition.opacity @click="side=false" x-cloak></div>
-  <aside class="fixed lg:sticky top-0 z-50 h-screen w-[250px] shrink-0 flex flex-col bg-gradient-to-b from-[#0F6B3A] to-[#0B5530] text-white
-                transition-transform -translate-x-full lg:translate-x-0"
+  {# ---------- SIDEBAR ---------- #}
+  <div class="fixed inset-0 bg-black/40 z-40 lg:hidden no-print" x-show="side" x-transition.opacity @click="side=false" x-cloak></div>
+  <aside class="no-print fixed lg:sticky top-0 z-50 h-screen w-[264px] shrink-0 flex flex-col bg-gradient-to-b from-[#0F6B3A] to-[#0A4F2C] text-white
+                transition-transform -translate-x-full lg:translate-x-0 overflow-y-auto no-scrollbar"
          :class="side && '!translate-x-0'">
-    <div class="px-5 pt-6 pb-4 text-center">
-      <a href="/c" class="inline-flex flex-col items-center">
-        <span class="w-16 h-16 rounded-full bg-white/10 grid place-items-center ring-4 ring-white/10"><img src="/static/img/logo.svg" class="w-12 h-12" alt=""></span>
+    <div class="px-5 pt-6 pb-3 text-center shrink-0">
+      <button class="lg:hidden absolute right-3 top-3 p-2 text-white/80" @click="side=false" aria-label="Sakker">{{ icon('x','w-5 h-5') }}</button>
+      <a href="{{ home }}" class="inline-flex flex-col items-center">
+        <span class="w-14 h-14 rounded-full bg-white/10 grid place-items-center ring-4 ring-white/10"><img src="/static/img/logo.svg" class="w-10 h-10" alt=""></span>
         <span class="mt-2 text-2xl font-extrabold tracking-tight">Raskl</span>
       </a>
+      {% if space %}
+      <div class="mt-2"><span class="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold">
+        {{ icon('lock' if role == 'admin' else ('briefcase' if role == 'partner' else 'store'),'w-3.5 h-3.5') }} {{ space }}</span></div>
+      {% else %}
       <p class="mt-1 text-[11px] leading-snug text-white/75 px-2">{{ t('side_tagline') }}</p>
+      {% endif %}
     </div>
 
-    <nav class="px-3 mt-2 space-y-1 flex-1 overflow-y-auto">
-      {% for key, href, ic, label in nav %}
-      <a href="{{ href }}" class="side-link {{ 'active' if active == key }}">
-        {{ icon(ic, 'w-5 h-5 shrink-0') }} <span>{{ t(label) }}</span>
-      </a>
+    <nav class="px-3 mt-2 flex-1 space-y-4" aria-label="Menu">
+      {% for section, items in menus[role] %}
+      <div>
+        {% if section %}<div class="px-3 mb-1.5 text-[11px] font-bold uppercase tracking-[.12em] text-white/50">{{ section }}</div>{% endif %}
+        <div class="space-y-1">
+        {% for key, href, ic, label in items %}
+          <a href="{{ href }}" class="side-link {{ 'active' if cur == key }}" {{ 'aria-current=page' if cur == key }}>
+            <span class="side-ic">{{ icon(ic, 'w-[18px] h-[18px]') }}</span><span class="truncate">{{ label }}</span>
+            {% if key == 'inbox' and inbox_count %}<span class="ml-auto min-w-6 h-6 px-1.5 rounded-full bg-gold text-ink text-xs font-bold grid place-items-center">{{ inbox_count }}</span>{% endif %}
+            {% if key == 'fraud' and alerts_count %}<span class="ml-auto min-w-6 h-6 px-1.5 rounded-full bg-danger text-white text-xs font-bold grid place-items-center">{{ alerts_count }}</span>{% endif %}
+          </a>
+        {% endfor %}
+        </div>
+      </div>
       {% endfor %}
     </nav>
 
-    <div class="mx-3 mb-3 mt-3 rounded-2xl bg-white/10 overflow-hidden">
+    {% if role == 'collector' %}
+    <div class="mx-3 mt-4 rounded-2xl bg-white/10 overflow-hidden shrink-0 hidden [@media(min-height:900px)]:block">
       <div class="px-4 pt-4 text-center">
         <div class="font-semibold text-sm">{{ t('side_eco_title') }}</div>
         <div class="text-[11px] text-white/75 mt-0.5 leading-snug">{{ t('side_eco_sub') }}</div>
       </div>
       <img src="/static/img/side-eco.svg" alt="" class="w-full -mb-1">
     </div>
+    {% elif role in ('admin', 'partner') %}
+    <div class="mx-3 mt-4 rounded-2xl bg-white/10 p-3 text-xs text-white/80 shrink-0" x-data="idleGuard({{ 15 * 60 }})">
+      <div class="flex items-center gap-2 font-semibold text-white">{{ icon('shield','w-4 h-4') }} Session sécurisée</div>
+      <div class="mt-1">Déconnexion auto après 15 min d'inactivité · <span x-text="left"></span></div>
+    </div>
+    {% endif %}
+
+    <form method="post" action="/auth/logout" class="p-3 shrink-0">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="side-link w-full !text-white/90 hover:!bg-danger/80"><span class="side-ic">{{ icon('logout','w-[18px] h-[18px]') }}</span>{{ t('nav_logout') }}</button>
+    </form>
   </aside>
 
   {# ---------- MAIN ---------- #}
   <div class="flex-1 min-w-0 flex flex-col">
-    {# top bar #}
-    <header class="sticky top-0 z-30 bg-[#F3F8F4]/90 backdrop-blur">
+    <header class="no-print sticky top-0 z-30 bg-[#F3F8F4]/90 backdrop-blur">
       <div class="px-4 sm:px-6 xl:px-8 h-[78px] flex items-center gap-3">
         <button class="lg:hidden p-2 -ml-2 text-brand" @click="side=true" aria-label="Menu">{{ icon('menu','w-6 h-6') }}</button>
         {% if user.photo_path %}
@@ -61,13 +107,32 @@
         {% endif %}
         <div class="min-w-0">
           <div class="text-lg sm:text-xl font-bold text-ink truncate">{{ t('aslema') }} {{ user.first_name }} 👋</div>
-          <div class="text-xs sm:text-sm text-muted truncate">{{ t('top_sub') }}</div>
+          <div class="text-xs sm:text-sm text-muted truncate">{{ t('top_sub') if role == 'collector' else (point.name if point is defined and point else space) }}</div>
         </div>
         <div class="ml-auto flex items-center gap-2 sm:gap-3">
+          {% if role == 'collector' %}
           <a href="/c/more" class="relative w-11 h-11 rounded-full bg-white border border-line grid place-items-center text-brand shadow-sm" aria-label="Notifications">
             {{ icon('bell','w-5 h-5') }}
-            {% if d.notifications %}<span class="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-danger text-white text-[11px] font-bold grid place-items-center">{{ d.notifications }}</span>{% endif %}
+            {% if d and d.notifications %}<span class="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-danger text-white text-[11px] font-bold grid place-items-center">{{ d.notifications }}</span>{% endif %}
           </a>
+          {% elif role == 'point' %}
+          {# live: every 5 s the point asks if a collector declared a new sale -> badge + toast, no reload needed #}
+          <a href="/p/inbox" class="relative w-11 h-11 rounded-full bg-white border border-line grid place-items-center text-brand shadow-sm" aria-label="Talabat"
+             x-data="pointPing({{ inbox_count }})">
+            {{ icon('bell','w-5 h-5') }}
+            <span x-show="n" x-text="n" class="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-danger text-white text-[11px] font-bold grid place-items-center">{{ inbox_count }}</span>
+            <template x-teleport="body"><a href="/p/inbox" x-show="toast" x-transition x-cloak
+               class="fixed top-4 right-4 z-[90] max-w-sm rounded-2xl bg-ink text-white p-4 shadow-2xl flex gap-3 items-start">
+              <span class="w-10 h-10 rounded-xl bg-gold text-ink grid place-items-center shrink-0">{{ icon('bell','w-5 h-5') }}</span>
+              <span class="text-sm"><b class="block">Talab jdid!</b><span x-text="toast"></span><span class="block text-white/60 text-xs mt-1">Chouf, ewzen, w a5tar: tkhalles, ba3d, refusi walla signali →</span></span></a></template>
+          </a>
+          <a href="/p#vente" class="hidden sm:inline-flex btn btn-green h-11 px-4 text-sm">{{ icon('plus','w-4 h-4') }} Bi3a jdida</a>
+          {% elif role == 'admin' %}
+          <a href="/admin/fraud" class="relative w-11 h-11 rounded-full bg-white border border-line grid place-items-center text-brand shadow-sm" aria-label="TrustAI">
+            {{ icon('shield','w-5 h-5') }}
+            {% if alerts_count %}<span class="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-danger text-white text-[11px] font-bold grid place-items-center">{{ alerts_count }}</span>{% endif %}
+          </a>
+          {% endif %}
           <div class="hidden sm:block relative" x-data="{o:false}" @click.outside="o=false">
             <button @click="o=!o" class="h-11 px-4 rounded-full bg-white border border-line text-sm font-medium flex items-center gap-2 shadow-sm">
               {{ icon('globe','w-4 h-4 text-brand') }} {{ {'darija':'Darija','fr':'Français','ar':'العربية'}[lang] }} {{ icon('chevron-down','w-4 h-4 text-muted') }}
@@ -85,10 +150,14 @@
             <div x-show="o" x-cloak x-transition class="absolute right-0 mt-2 w-56 card p-1.5 text-sm">
               <div class="px-3 py-2 border-b border-line mb-1">
                 <div class="font-semibold">{{ user.full_name }}</div>
-                {% if d.card %}<div class="text-xs text-muted">Carte {{ d.card.code }}</div>{% endif %}
+                <div class="text-xs text-muted">{% if role == 'collector' and d and d.card %}Carte {{ d.card.code }}{% else %}{{ user.email or user.phone or '' }}{% endif %}</div>
               </div>
-              <a href="/c/profile" class="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-brand-50">{{ icon('user','w-4 h-4') }} {{ t('top_profile') }}</a>
+              {% if role == 'point' %}
+              <a href="/p/card" class="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-brand-50">{{ icon('qr','w-4 h-4') }} Carte mte3i</a>
+              {% endif %}
+              {% if role == 'collector' %}
               <a href="/c/card" class="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-brand-50">{{ icon('qr','w-4 h-4') }} Carte mte3i</a>
+              {% endif %}
               <form method="post" action="/auth/logout">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button class="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-danger/10 text-danger">{{ icon('logout','w-4 h-4') }} {{ t('nav_logout') }}</button>
@@ -100,22 +169,47 @@
     </header>
 
     {% include "partials/flash.html" %}
+    {% include "partials/money_done.html" %}
 
-    <main class="flex-1 px-4 sm:px-6 xl:px-8 pb-24 lg:pb-8">{% block content %}{% endblock %}</main>
+    <main class="flex-1 px-4 sm:px-6 xl:px-8 pt-2 {{ 'pb-24 lg:pb-8' if role == 'collector' else 'pb-10' }}">{% block content %}{% endblock %}</main>
   </div>
 </div>
 
-{# mobile bottom nav with the big voice button #}
-<nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-line">
+{% if role == 'collector' %}
+{% set cm = {} %}{% for _s, items in menus.collector %}{% for it in items %}{% set _ = cm.update({it[0]: it}) %}{% endfor %}{% endfor %}
+<nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-line no-print">
   <div class="grid grid-cols-5 h-16 text-[11px] font-medium text-muted">
-    {% for key, href, ic, label in [nav[0], nav[1]] %}
-    <a href="{{ href }}" class="flex flex-col items-center justify-center gap-1 {{ 'text-brand' if active == key }}">{{ icon(ic,'w-5 h-5') }}{{ t(label) }}</a>
+    {% for key, href, ic, label in [cm['home'], cm['wallet']] %}
+    <a href="{{ href }}" class="flex flex-col items-center justify-center gap-1 {{ 'text-brand' if cur == key }}">{{ icon(ic,'w-5 h-5') }}{{ label }}</a>
     {% endfor %}
-    <a href="/c/voice" class="flex items-center justify-center"><span class="-mt-8 w-16 h-16 rounded-full bg-brand text-white grid place-items-center shadow-lg shadow-brand/30 ring-4 ring-white">{{ icon('mic','w-7 h-7') }}</span></a>
-    {% for key, href, ic, label in [nav[3], nav[7]] %}
-    <a href="{{ href }}" class="flex flex-col items-center justify-center gap-1 {{ 'text-brand' if active == key }}">{{ icon(ic,'w-5 h-5') }}{{ t(label) }}</a>
+    <a href="/c/voice" class="flex items-center justify-center" aria-label="{{ t('side_voice') }}"><span class="-mt-8 w-16 h-16 rounded-full bg-brand text-white grid place-items-center shadow-lg shadow-brand/30 ring-4 ring-white">{{ icon('mic','w-7 h-7') }}</span></a>
+    {% for key, href, ic, label in [cm['declare'], cm['more']] %}
+    <a href="{{ href }}" class="flex flex-col items-center justify-center gap-1 {{ 'text-brand' if cur == key }}">{{ icon(ic,'w-5 h-5') }}{{ label }}</a>
     {% endfor %}
   </div>
 </nav>
+{% endif %}
+
+{% if role in ('admin', 'partner') %}
+<script>
+// Back-office safety: log out automatically after inactivity (the server enforces it too).
+function idleGuard(limit) {
+  return {
+    left: '', t: limit,
+    init() {
+      const reset = () => { this.t = limit; };
+      ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'].forEach(e => window.addEventListener(e, reset, {passive: true}));
+      setInterval(() => {
+        this.t--;
+        this.left = Math.floor(this.t / 60) + ':' + String(this.t % 60).padStart(2, '0');
+        if (this.t <= 0) {
+          fetch('/auth/logout', {method: 'POST', headers: {'X-CSRF-Token': '{{ csrf_token }}'}}).finally(() => location.href = '/auth/login');
+        }
+      }, 1000);
+    }
+  };
+}
+</script>
+{% endif %}
 </body>
 </html>

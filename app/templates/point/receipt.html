@@ -31,7 +31,7 @@
     <div class="my-3 border-t border-dashed border-line"></div>
     <div class="flex items-center gap-3 font-sans">
       <img src="{{ qr }}" class="w-24 h-24" alt="QR reçu">
-      <div class="text-xs text-muted">Confirmation: {% for p in sale.participants %}{{ 'PIN' if p.confirm_method == 'pin' else 'téléphone' }}{{ ', ' if not loop.last }}{% endfor %}<br>Risque TrustAI: {{ sale.risk_level }}<br>Vente tracée — preuve de revenu.</div>
+      <div class="text-xs text-muted">Confirmation: {% for p in sale.participants %}{{ 'PIN' if p.confirm_method == 'pin' else 'téléphone' }}{{ ', ' if not loop.last }}{% endfor %}<br>Risque TrustAI: {{ {'low':'faible','medium':'moyen','high':'élevé'}.get(sale.risk_level, '—') }}<br>Vente tracée — preuve de revenu.</div>
     </div>
   </div>
   <div class="mt-4 grid grid-cols-2 gap-3 no-print">

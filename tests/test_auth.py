@@ -2,6 +2,8 @@ import os
 import re
 import tempfile
 
+os.environ["SMS_MODE"] = "demo"  # tests must NEVER send real SMS
+
 _db = os.path.join(tempfile.mkdtemp(), "test.db")
 os.environ["DATABASE_URL"] = f"sqlite:///{_db}"
 
@@ -71,7 +73,8 @@ def test_register_collector_full_flow(client):
     h = csrf(client)
     r = client.post("/auth/register", headers=h, data={
         "role": "collector", "full_name": "Sami Ben Ali", "phone": "22 222 222", "birth_date": "1995-01-01",
-        "governorate": "Tunis", "referral_code": "br0001"})
+        "governorate": "Tunis", "referral_code": "br0001", "heard_from": "point",
+        "collector_profile": "main", "main_goal": "equipment"})
     otp = re.search(r"tracking-\[\.3em\] ml-1\">(\d{6})<", r.text).group(1)
     assert "wrong" not in r.text
     r = client.post("/auth/otp/verify", headers=h, data={"otp": "000000" if otp != "000000" else "111111"})
@@ -103,9 +106,34 @@ def test_register_point_is_pending(client):
     h = csrf(client)
     r = client.post("/auth/register", headers=h, data={
         "role": "point", "business_name": "Point Test", "full_name": "Fatma Test", "phone": "71999999",
-        "governorate": "Sfax"})
+        "governorate": "Sfax", "price_plastic": "abc", "price_metal": "2", "price_cardboard": "0.15",
+        "price_glass": "0.1"})
+    assert "0,001" in r.text  # a price that is not a number is refused, with a clear message
+    r = client.post("/auth/register", headers=h, data={
+        "role": "point", "business_name": "Point Test", "full_name": "Fatma Test", "phone": "71999999",
+        "governorate": "Sfax", "price_plastic": "0,700", "price_metal": "2", "price_cardboard": "0.15",
+        "price_glass": "0.1"})
     otp = re.search(r"tracking-\[\.3em\] ml-1\">(\d{6})<", r.text).group(1)
     client.post("/auth/otp/verify", headers=h, data={"otp": otp})
     r = client.post("/auth/register/pin", headers=h, data={"pin": "1357", "pin_confirm": "1357"})
     assert r.headers.get("HX-Redirect") == "/p"
     assert "En attente de vérification" in client.get("/p").text
+    from app.models import CollectionPoint, PointPrice
+    with SessionLocal() as db:
+        pt = db.query(CollectionPoint).filter(CollectionPoint.name == "Point Test").one()
+        plastic = db.query(Material).filter(Material.code == "plastic").one()
+        pp = db.query(PointPrice).filter(PointPrice.point_id == pt.id, PointPrice.material_id == plastic.id).one()
+        assert pp.price_millimes_per_kg == 700  # the price the agent typed at signup
+
+
+def test_otp_status_and_resend_cooldown(client):
+    h = csrf(client)
+    r = client.post("/auth/register", headers=h, data={
+        "role": "collector", "full_name": "Rim Test", "phone": "22444444", "birth_date": "1990-01-01",
+        "governorate": "Tunis", "heard_from": "social", "collector_profile": "extra", "main_goal": "health"})
+    first = re.search(r"tracking-\[\.3em\] ml-1\">(\d{6})<", r.text).group(1)
+    assert "Ab3ath marra okhra" in r.text
+    assert first in client.get("/auth/otp/status", headers=HX).text
+    # too early: same code, no new SMS
+    r = client.post("/auth/otp/resend", headers=h)
+    assert first in r.text

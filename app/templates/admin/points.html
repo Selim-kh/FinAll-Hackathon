@@ -2,7 +2,7 @@
 {% block title %}Points — Raskl{% endblock %}
 {% block content %}
 <h1 class="text-2xl font-bold">Points de collecte</h1>
-<p class="text-muted text-sm mb-5">Vérification KYB avant toute vente · score point (CA, barbecha actifs, régularité, paiements, ancienneté, documents).</p>
+<p class="text-muted text-sm mb-5">Vérification KYB avant toute vente · score point /100 : khlas 35 · thi9a 25 · ta9yim 15 · fidélité 15 · nachat 10 (90 jours, détails dans SCORING.md).</p>
 <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
 {% for p in rows %}{% set o = owners.get(p.owner_user_id) %}{% set st = stats.get(p.id) %}
 <div class="card p-5 {{ 'ring-2 ring-gold' if not p.verified }}">
@@ -16,8 +16,10 @@
   <div class="mt-4 grid grid-cols-3 gap-2 text-center text-sm">
     <div class="rounded-xl bg-brand-50 p-2"><b>{{ st.month.sales }}</b><div class="text-xs text-muted">ventes</div></div>
     <div class="rounded-xl bg-brand-50 p-2"><b>{{ '%.0f'|format(st.month.kg) }}</b><div class="text-xs text-muted">kg</div></div>
-    <div class="rounded-xl bg-brand-50 p-2"><b>{{ st.score }}</b><div class="text-xs text-muted">score</div></div>
+    {% set ps = pscore[p.id] %}<div class="rounded-xl p-2 {{ 'bg-danger/10 text-danger' if ps.total < 60 else 'bg-brand-50' }}"><b>{{ ps.total }}</b><div class="text-xs text-muted">score</div></div>
   </div>
+  <div class="mt-2 text-xs text-muted">{% for d in ps.dims %}{{ d.title }} {{ (d.points ~ '/' ~ d.weight) if d.known else '?' }}{{ ' · ' if not loop.last }}{% endfor %}</div>
+  {% if ps.idle_days is none or ps.idle_days >= 14 %}<div class="mt-2 rounded-lg bg-gold/20 px-2 py-1 text-xs font-semibold">{{ icon('bell','w-3 h-3 inline') }} 7atta bi3a {{ 'jamais' if ps.idle_days is none else 'men ' ~ ps.idle_days ~ ' jour' }}</div>{% endif %}
   {% else %}
   <div class="mt-4 rounded-xl bg-gold/15 p-3 text-xs">Documents: {{ 'reçus' if p.documents_ok else 'à contrôler (RNE, patente, CIN gérant)' }} · inscrit le {{ p.created_at.strftime('%d/%m/%Y') }}</div>
   {% endif %}

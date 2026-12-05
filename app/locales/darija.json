@@ -72,7 +72,7 @@
   "side_wallet": "Flousi",
   "side_ops": "3amaliyeti",
   "side_points": "No9ati w hdeyeyya",
-  "side_goals": "Ahdefi el meliya",
+  "side_goals": "Ahdefi & cha9a9ati",
   "side_services": "Khadamet meliya",
   "side_voice": "Mosa3di b sout",
   "side_more": "Ekther",
@@ -83,5 +83,12 @@
   "help": "3aweni",
   "soon": "9rib",
   "soon_sub": "El page hedhi 9a3din nbnewha. Rja3 9rib!",
-  "err_pin_wrong": "Code serri ghalet. 3awed."
+  "err_pin_wrong": "Code serri ghalet. 3awed.",
+  "f_heard": "Kifech sma3t bina?",
+  "f_profile": "Chkoun enti fel khedma hedhi?",
+  "f_goal": "Chnowa hadfek el kbir?",
+  "err_heard": "A5tar kifech sma3t bina.",
+  "err_profile": "A5tar chkoun enti.",
+  "err_goal": "A5tar hadfek.",
+  "err_prices": "Tarifet: ekteb prix bin 0,001 w 20 DT lel kilo, l kol matière."
 }

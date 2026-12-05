@@ -36,3 +36,51 @@ window.raskl.say = function (text) {
   u.lang = 'fr-FR'; u.rate = 0.95;
   speechSynthesis.cancel(); speechSynthesis.speak(u);
 };
+
+// Money popup: shows the real calculation (balance − amount − fee) before asking the PIN.
+document.addEventListener('alpine:init', () => {
+  Alpine.data('moneyConfirm', (balance, feeKind = '', cap = 0) => ({
+    open: false, balance, amount: 0,
+    get feeAmt() { return feeKind === 'transfer' && this.amount > 0 ? Math.max(100, Math.min(1000, Math.round(this.amount * 0.01))) : 0; },
+    get after() { return this.balance - this.amount - this.feeAmt; },
+    fmt(m) { return (m / 1000).toFixed(3).replace('.', ',') + ' DT'; },
+    openIt(el) {
+      const form = el.closest('form');
+      if (!form.reportValidity()) return;
+      const raw = (form.querySelector('[name=amount]') || {}).value || '0';
+      let a = Math.round(parseFloat(String(raw).replace(',', '.').replace(/\s/g, '')) * 1000) || 0;
+      if (cap > 0) a = Math.min(a, cap);  // e.g. a jar never takes more than what is left to reach the goal
+      if (a <= 0) { alert('Ekteb montant s7i7.'); return; }
+      this.amount = a; this.open = true;
+    },
+  }));
+
+  // Point: new declarations from collectors arrive live (bell badge + toast).
+  Alpine.data('pointPing', (n0) => ({
+    n: n0, toast: '',
+    init() {
+      setInterval(async () => {
+        try {
+          const r = await fetch('/p/inbox/ping', {headers: {'Accept': 'application/json'}});
+          if (!r.ok) return;
+          const j = await r.json();
+          if (j.count > this.n && j.last) {
+            this.toast = j.last;
+            setTimeout(() => { this.toast = ''; }, 12000);
+          }
+          this.n = j.count;
+        } catch (e) { /* offline: try again next tick */ }
+      }, 5000);
+    },
+  }));
+
+  // After a money operation: the balance visibly goes from "before" to "after".
+  Alpine.data('moneyDone', (before, after) => ({
+    show: true, shown: before,
+    init() {
+      const steps = 30; let i = 0;
+      const t = setInterval(() => { i++; this.shown = Math.round(before + (after - before) * (i / steps)); if (i >= steps) clearInterval(t); }, 25);
+    },
+    fmt(m) { return (m / 1000).toFixed(3).replace('.', ',') + ' DT'; },
+  }));
+});

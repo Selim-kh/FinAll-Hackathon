@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     secret_key: str = "dev-secret-change-me"
     database_url: str = "sqlite:///./raskl.db"
     demo_mode: bool = True
+    sms_mode: str = "demo"  # demo | phonelink
 
     pin_max_failures: int = 5
     pin_lock_minutes: int = 15

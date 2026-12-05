@@ -58,7 +58,7 @@ python -m venv .venv
 pip install -r requirements.txt
 cp .env.example .env            # then set a real SECRET_KEY
 python -m scripts.seed          # creates raskl.db with the demo data
-python -m uvicorn app.main:app --reload --port 8000
+python -m uvicorn app.main:app --reload --reload-dir app --timeout-graceful-shutdown 2 --port 8000
 ```
 
 Open **http://localhost:8000**.

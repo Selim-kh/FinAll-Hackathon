@@ -26,6 +26,13 @@ scikit-learn>=1.5            # intent classifier, Isolation Forest, forecast
 joblib>=1.4
 rapidfuzz>=3.9               # fuzzy matching of darija words (materials, providers)
 faker>=25.0                  # synthetic collectors / transactions
+imagehash>=4.3               # perceptual hash: reused photos
+fpdf2>=2.7                   # PDF receipts (facture / reçu de paiement)
+onnxruntime>=1.18            # AI ①: MobileNetV2 features (CPU), app/ml/*.onnx
+onnx>=1.16                   # only for scripts/train_material.py (exports the feature model)
+
+# --- SMS via Windows Phone Link (optional, Windows only, SMS_MODE=phonelink) ---
+pywinauto>=0.6.8; sys_platform == "win32"
 
 # --- Tests ---
 pytest>=8.2

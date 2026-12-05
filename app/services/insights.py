@@ -201,14 +201,113 @@ def point_stats(db: Session, point: CollectionPoint) -> dict:
         weeks.append(db.scalar(select(func.coalesce(func.sum(Sale.total_millimes), 0))
                                .where(Sale.point_id == point.id, Sale.status == "confirmed",
                                       Sale.confirmed_at >= start, Sale.confirmed_at < end)))
-    active_weeks = sum(1 for w in weeks if w)
-    seniority = min(1, (now - point.created_at).days / 365) if point.created_at else 0
-    flagged = db.scalar(select(func.count(Sale.id)).where(Sale.point_id == point.id, Sale.status == "flagged")) or 0
-    parts = {"Chiffre d'affaires": min(1, month["dt"] / 1_500_000), "Barbecha actifs": min(1, active / 15),
-             "Régularité": active_weeks / 8, "Paiements honorés": 1 - min(1, flagged * 0.2),
-             "Ancienneté": seniority, "Documents": 1.0 if point.documents_ok else 0.3}
-    weights = {"Chiffre d'affaires": 25, "Barbecha actifs": 20, "Régularité": 20, "Paiements honorés": 15,
-               "Ancienneté": 10, "Documents": 10}
-    score = round(sum(parts[k] * weights[k] for k in parts))
-    return {"today": agg(today), "month": month, "active": active, "by_mat": by_mat, "weeks": weeks,
-            "score": score, "score_parts": [(k, round(parts[k] * 100), weights[k]) for k in parts]}
+    return {"today": agg(today), "month": month, "active": active, "by_mat": by_mat, "weeks": weeks}
+
+
+# ------------------------------------------------------------------ "does this point pay well?" (collector view)
+
+def km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    r = math.radians
+    a = math.sin(r(lat2 - lat1) / 2) ** 2 + math.cos(r(lat1)) * math.cos(r(lat2)) * math.sin(r(lng2 - lng1) / 2) ** 2
+    return 6371 * 2 * math.asin(math.sqrt(a))
+
+
+def pay_reputation(db: Session, point: CollectionPoint, days: int = 90) -> dict:
+    """Facts only, from real sales of the last 90 days: paid at once? how late? debts? refusals? founded reports?"""
+    from app.models import Report
+    since = datetime.now() - timedelta(days=days)
+    sales = db.scalars(select(Sale).where(Sale.point_id == point.id, Sale.created_at >= since,
+                                          Sale.status.in_(("confirmed", "refused")))).all()
+    conf = [s for s in sales if s.status == "confirmed"]
+    instant = [s for s in conf if s.paid and s.paid_at and s.confirmed_at
+               and (s.paid_at - s.confirmed_at).total_seconds() < 3600]
+    late = [s for s in conf if s.paid and s.paid_at and s.confirmed_at and s not in instant]
+    unpaid = [s for s in conf if not s.paid]
+    delays = [(s.paid_at - s.confirmed_at).total_seconds() / 86400 for s in late]
+    avg_delay = sum(delays) / len(delays) if delays else 0
+    oldest_debt = max(((datetime.now() - s.confirmed_at).days for s in unpaid if s.confirmed_at), default=0)
+    declared = [s for s in sales if s.channel == "phone"]
+    refused = sum(1 for s in declared if s.status == "refused")
+    founded = db.scalar(select(func.count(Report.id)).where(Report.target_id == point.owner_user_id,
+                                                            Report.status == "founded")) or 0
+    n = len(conf)
+    instant_pct = len(instant) / n if n else 0
+    # 5 stars, explainable: start from the share paid at once, then remove for debts, delays, reports
+    stars = 5 * instant_pct + (3.6 * len(late) / n if n else 0)
+    stars -= min(1.5, 0.5 * len(unpaid)) + min(1, avg_delay / 7) + min(1.5, 0.75 * founded)
+    stars = max(0.0, min(5.0, stars)) if n >= 3 else None
+    if stars is None:
+        label, tone = "Jdid: ma famma chay barcha bech n7akmou", "muted"
+    elif stars >= 4.2:
+        label, tone = "Ykhalles fel wa9t", "good"
+    elif stars >= 3:
+        label, tone = "Ykhalles, ama sa3at yfakker", "mid"
+    else:
+        label, tone = "Rod belek: ykhalles b ta2khir", "bad"
+    return {"n": n, "instant_pct": instant_pct, "late": len(late), "avg_delay_days": avg_delay,
+            "unpaid": len(unpaid), "unpaid_dt": sum(s.total_millimes for s in unpaid), "oldest_debt_days": oldest_debt,
+            "declared": len(declared), "refused": refused, "reports": founded,
+            "stars": round(stars, 1) if stars is not None else None, "label": label, "tone": tone}
+
+
+GOV_CENTER = {"Tunis": (36.806, 10.181), "Ariana": (36.862, 10.195), "Ben Arous": (36.753, 10.218),
+              "Manouba": (36.808, 10.097), "Sfax": (34.740, 10.760), "Sousse": (35.825, 10.636),
+              "Bizerte": (37.274, 9.873), "Nabeul": (36.456, 10.737), "Monastir": (35.777, 10.826)}
+
+
+def nearby_points(db: Session, lat: float | None, lng: float | None, governorate: str | None) -> list[dict]:
+    from app.models import PointPrice
+    if lat is None or lng is None:
+        lat, lng = GOV_CENTER.get(governorate or "", GOV_CENTER["Tunis"])
+    mats = {m.id: m for m in db.scalars(select(Material))}
+    out = []
+    for p in db.scalars(select(CollectionPoint).where(CollectionPoint.verified.is_(True))):
+        prices = {mats[pp.material_id].code: pp.price_millimes_per_kg
+                  for pp in db.scalars(select(PointPrice).where(PointPrice.point_id == p.id))}
+        d = km(lat, lng, p.lat, p.lng) if p.lat and p.lng else None
+        out.append({"point": p, "km": d, "prices": prices, "rep": pay_reputation(db, p)})
+    out.sort(key=lambda x: (x["km"] is None, x["km"] or 0))
+    return out
+
+
+# ------------------------------------------------------------------ admin watch-list ("nothing slips by")
+
+def duplicate_photos(db: Session, limit: int = 30) -> list[dict]:
+    """Same (or almost the same) photo used in 2+ different sales: pHash distance <= REUSE_DISTANCE."""
+    import imagehash
+
+    from app.models import SaleItem
+    from app.services.images import REUSE_DISTANCE
+    rows = db.execute(select(SaleItem.sale_id, SaleItem.photo_hash, SaleItem.photo_path)
+                      .where(SaleItem.photo_hash.is_not(None)).order_by(SaleItem.sale_id)).all()
+    hashes = [(sid, imagehash.hex_to_hash(h), path) for sid, h, path in rows]
+    groups, used = [], set()
+    for i, (sid, h, path) in enumerate(hashes):
+        if i in used:
+            continue
+        same = [(sid, path)]
+        for j in range(i + 1, len(hashes)):
+            sj, hj, pj = hashes[j]
+            if j not in used and sj != sid and h - hj <= REUSE_DISTANCE:
+                same.append((sj, pj))
+                used.add(j)
+        if len(same) > 1:
+            sales = {s.id: s for s in db.scalars(select(Sale).where(Sale.id.in_([x[0] for x in same])))}
+            people = {}
+            for s in sales.values():
+                for p in s.participants:
+                    people.setdefault(p.collector_id, db.get(User, p.collector_id))
+            groups.append({"photo": path, "sales": [sales[x[0]] for x in same if x[0] in sales],
+                           "people": [u.full_name for u in people.values() if u]})
+    return groups[:limit]
+
+
+def idle_points(db: Session, days: int = 14) -> list[dict]:
+    """Verified points nobody sold to for `days`+ days (or never), with the last sale date."""
+    out = []
+    for p in db.scalars(select(CollectionPoint).where(CollectionPoint.verified.is_(True))):
+        last = db.scalar(select(func.max(Sale.confirmed_at)).where(Sale.point_id == p.id, Sale.status == "confirmed"))
+        idle = (datetime.now() - last).days if last else None
+        if idle is None or idle >= days:
+            out.append({"point": p, "idle": idle, "last": last})
+    return sorted(out, key=lambda x: -(x["idle"] or 9999))

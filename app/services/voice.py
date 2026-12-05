@@ -117,8 +117,9 @@ def parse(db: Session, user: User, raw: str, prices: dict[str, int] | None = Non
         res["action"] = {"href": f"/c/wallet?tab=bill&provider={prov}" + (f"&amount={n:g}" if n else ""),
                          "label": f"Khalles {prov}"}
     elif intent == "withdraw":
-        res["reply"] = (f"T7eb tos7ob {n:g} DT? Akked bel PIN." if n else "9addech t7eb tos7ob?")
-        res["action"] = {"href": "/c/wallet?tab=withdraw" + (f"&amount={n:g}" if n else ""), "label": "Os7ob"}
+        res["reply"] = ("Os7ob cash 3and ay point de collecte: el agent ykteb el montant w enti tekteb el PIN."
+                        + (f" ({n:g} DT)" if n else ""))
+        res["action"] = {"href": "/c/nearby", "label": "Points 9rib"}
     elif intent == "send_money":
         res["reply"] = (f"T7eb tab3ath {n:g} DT. L chkoun?" if n else "9addech w l chkoun t7eb tab3ath?")
         res["action"] = {"href": "/c/wallet?tab=send" + (f"&amount={n:g}" if n else ""), "label": "Ab3ath"}

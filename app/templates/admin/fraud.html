@@ -15,7 +15,7 @@
   <div>
     <div class="flex flex-wrap items-center gap-2">
       <b class="text-lg">Vente #{{ s.id }}</b>
-      <span class="chip {{ 'bg-danger/10 text-danger' if a.risk_level == 'high' else 'bg-gold/30' }}">Risque {{ a.risk_level }} · {{ '%.2f'|format(a.risk_score) }}</span>
+      <span class="chip {{ 'bg-danger/10 text-danger' if a.risk_level == 'high' else 'bg-gold/30' }}">Risque {{ {'low':'faible','medium':'moyen','high':'élevé'}.get(a.risk_level, a.risk_level) }} · {{ '%.2f'|format(a.risk_score) }}</span>
       <span class="chip bg-line">{{ a.status }}</span>
       <span class="text-xs text-muted">{{ a.created_at.strftime('%d/%m/%Y %H:%M') }} · {{ points[s.point_id].name }} · {{ a.model_version }}</span>
     </div>

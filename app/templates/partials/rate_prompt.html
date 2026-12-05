@@ -1,0 +1,27 @@
+{# One rating invitation (ratings.pending): stars + quick tags, or "Ba3d" to skip. #}
+{% if rp %}
+<form method="post" action="{{ action }}/{{ rp.sale.id }}" class="card p-4 sm:p-5 border-gold/50 bg-gold/5"
+      x-data="{s: 0, tags: []}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="stars" :value="s">
+  <input type="hidden" name="comment" :value="tags.join(' · ')">
+  <div class="flex flex-wrap items-center gap-3">
+    <span class="w-10 h-10 rounded-xl bg-gold/30 text-[#7A5600] grid place-items-center shrink-0">{{ icon('star','w-5 h-5') }}</span>
+    <div class="flex-1 min-w-0">
+      <b>Kifech kenet el bi3a m3a {{ rp.name }}?</b>
+      <div class="text-xs text-muted">Bi3a #{{ rp.sale.id }} · {{ rp.sale.confirmed_at.strftime('%d/%m') }} · {{ rp.sale.total_millimes|dt }} DT. El ta9yim ybenn lel nes lo5rin, ma ydakhelch fel score.</div>
+    </div>
+    <div class="flex gap-1 text-3xl leading-none">
+      {% for i in range(1, 6) %}<button type="button" @click="s = {{ i }}" :class="s >= {{ i }} ? 'text-gold' : 'text-ink/25 hover:text-gold/60'" aria-label="{{ i }}">★</button>{% endfor %}
+    </div>
+  </div>
+  <div class="mt-3 flex flex-wrap gap-1.5" x-show="s" x-cloak>
+    {% for tg in rp.tags %}<button type="button" class="chip px-3 py-1.5 border" :class="tags.includes('{{ tg }}') ? 'bg-brand text-white border-brand' : 'bg-white border-line'"
+      @click="tags.includes('{{ tg }}') ? tags = tags.filter(x => x !== '{{ tg }}') : tags.push('{{ tg }}')">{{ tg }}</button>{% endfor %}
+  </div>
+  <div class="mt-3 flex gap-2 justify-end">
+    <button name="skip" value="1" class="btn btn-soft h-10 px-4 text-sm">Ba3d</button>
+    <button class="btn btn-green h-10 px-5 text-sm disabled:opacity-40" :disabled="!s">{{ icon('check','w-4 h-4') }} Ab3ath</button>
+  </div>
+</form>
+{% endif %}

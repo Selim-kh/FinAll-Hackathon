@@ -1,0 +1,21 @@
+{% set md = pop_money_done(request) %}
+{% if md %}
+<div x-data="moneyDone({{ md.before }}, {{ md.after }})" x-show="show" class="fixed inset-0 z-[80] bg-black/50 grid place-items-center p-4" @keydown.escape.window="show=false" @click.self="show=false">
+  <div class="card p-6 w-full max-w-sm text-center">
+    <span class="mx-auto w-14 h-14 rounded-full bg-brand-100 text-brand grid place-items-center">{{ icon('check','w-7 h-7',3) }}</span>
+    <h3 class="mt-3 text-lg font-bold">{{ md.title }}</h3>
+    <div class="mt-4 rounded-2xl bg-brand-50 p-4 text-sm space-y-1.5 text-left">
+      <div class="flex justify-between"><span class="text-muted">Rasid 9bal</span><b>{{ '%.3f'|format(md.before / 1000) }} DT</b></div>
+      {% for label, amt in md.lines %}
+      <div class="flex justify-between"><span class="text-muted">{{ label }}</span><b class="{{ 'text-danger' if amt < 0 else 'text-brand-600' }}">{{ '−' if amt < 0 else '+' }} {{ '%.3f'|format((amt|abs) / 1000) }} DT</b></div>
+      {% endfor %}
+    </div>
+    <div class="mt-4 text-xs text-muted">Rasid el wallet tawa</div>
+    <div class="text-4xl font-extrabold tabular-nums {{ 'text-danger' if md.after < md.before else 'text-brand-600' }}" x-text="fmt(shown)"></div>
+    {% if md.receipt %}
+    <a href="{{ md.receipt }}" class="mt-5 btn btn-soft h-12 w-full">{{ icon('bill','w-4 h-4') }} Telechargi el reçu (PDF)</a>
+    {% endif %}
+    <button type="button" class="{{ 'mt-2' if md.receipt else 'mt-5' }} btn btn-green h-12 w-full" @click="show=false">Mriguel</button>
+  </div>
+</div>
+{% endif %}

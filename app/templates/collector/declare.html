@@ -1,0 +1,113 @@
+{% extends "base_app.html" %}
+{% block title %}Sajjel bi3a — Raskl{% endblock %}
+{% block content %}
+<div class="max-w-5xl" x-data="declare()">
+  <a href="/c/sales" class="text-sm text-brand font-semibold">← 3amaliyeti</a>
+  <h1 class="mt-2 text-2xl font-bold">Sajjel bi3a jdida</h1>
+  <p class="text-muted text-sm">A5tar el point, ekteb el wazn w a3mel taswira. El point yjik notification, y3awed yewzen, w <b>ba3d</b> ykhallsek — flous ma tet7arrekch 9bal ma el point yakked.</p>
+
+  <form method="post" enctype="multipart/form-data" class="mt-5 grid lg:grid-cols-[1fr_320px] gap-5" @submit="sending = true">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="client_uuid" :value="uuid">
+    <input type="hidden" name="lat" :value="lat"><input type="hidden" name="lng" :value="lng">
+
+    <div class="space-y-5">
+      {# 1. point #}
+      <section class="card p-5">
+        <h2 class="font-bold flex items-center gap-2"><span class="w-7 h-7 rounded-full bg-brand text-white grid place-items-center text-sm">1</span> Win bech tbi3?</h2>
+        <div class="mt-3 grid sm:grid-cols-2 gap-2">
+          {% for p in points %}
+          <label class="cursor-pointer">
+            <input type="radio" name="point_id" value="{{ p.id }}" class="peer sr-only" required x-model="point" {{ 'checked' if p.id == chosen }}>
+            <span class="flex items-center gap-3 rounded-xl border-[1.5px] border-line p-3 peer-checked:border-brand peer-checked:bg-brand-50 peer-checked:ring-2 peer-checked:ring-brand/20">
+              <span class="w-10 h-10 rounded-xl bg-brand-100 text-brand grid place-items-center shrink-0">{{ icon('store','w-5 h-5') }}</span>
+              <span class="min-w-0"><b class="block text-sm truncate">{{ p.name }}</b><span class="text-xs text-muted">{{ p.governorate }}{{ ' · ' ~ p.address if p.address }}</span></span>
+            </span>
+          </label>
+          {% else %}<p class="text-muted text-sm">Ma famma 7atta point vérifié tawa.</p>{% endfor %}
+        </div>
+      </section>
+
+      {# 2. materials #}
+      <section class="card p-5">
+        <h2 class="font-bold flex items-center gap-2"><span class="w-7 h-7 rounded-full bg-brand text-white grid place-items-center text-sm">2</span> Chnowa 3andek? (kg + taswira)</h2>
+        <div class="mt-3 space-y-3">
+          {% for m in mats %}
+          <div class="rounded-xl border border-line p-3 grid sm:grid-cols-[1fr_140px_auto] gap-3 items-center" :class="kg[{{ m.id }}] > 0 && 'border-brand bg-brand-50/40'">
+            <div class="flex items-center gap-3">
+              <span class="w-10 h-10 rounded-xl bg-brand-100 text-brand grid place-items-center">{{ icon('recycle','w-5 h-5') }}</span>
+              <div><b>{{ m.name_darija }}</b><div class="text-xs text-muted" x-text="price({{ m.id }}) ? (price({{ m.id }}) / 1000).toFixed(3) + ' DT/kg f el point hedha' : 'ma yechrihech'"></div></div>
+            </div>
+            <div class="relative"><input name="kg_{{ m.id }}" x-model.number="kg[{{ m.id }}]" inputmode="decimal" class="field pr-10 text-right font-bold" placeholder="0"><span class="absolute right-3 top-1/2 -translate-y-1/2 text-muted text-sm">kg</span></div>
+            <label class="btn btn-soft h-12 px-3 cursor-pointer text-sm" :class="pic[{{ m.id }}] && '!bg-brand !text-white'">
+              {{ icon('qr','w-4 h-4') }} <span x-text="pic[{{ m.id }}] ? 'Taswira ✓' : 'Taswira'"></span>
+              <input type="file" name="photo_{{ m.id }}" accept="image/*" capture="environment" class="sr-only" @change="pic[{{ m.id }}] = $event.target.files.length > 0; ai($event, {{ m.id }}, '{{ m.code }}')">
+            </label>
+            <div class="sm:col-span-3 text-xs rounded-lg px-3 py-2" x-show="seen[{{ m.id }}]" x-cloak
+                 :class="seen[{{ m.id }}]?.match ? 'bg-brand-50 text-brand' : 'bg-gold/20 text-ink'">
+              {{ icon('sparkles','w-3.5 h-3.5 inline') }} <b>AI:</b> <span x-text="seen[{{ m.id }}]?.text"></span>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </section>
+
+      {# 3. note #}
+      <section class="card p-5 space-y-3">
+        <h2 class="font-bold flex items-center gap-2"><span class="w-7 h-7 rounded-full bg-brand text-white grid place-items-center text-sm">3</span> Kelma lel point (ikhtiyari)</h2>
+        <textarea name="note" rows="2" class="field !h-auto py-2" placeholder="Mathalan: jebt-hom m3a sa7bi, nji 3al 10h"></textarea>
+        <button type="button" class="text-sm font-semibold text-brand" @click="locate()">{{ icon('map-pin','w-4 h-4 inline') }} <span x-text="lat ? 'Blasti tzedet ✓' : 'Zid blasti (ken fel wa9t hedha, mouch tracking)'"></span></button>
+      </section>
+    </div>
+
+    {# summary #}
+    <aside class="card p-5 h-fit lg:sticky lg:top-24 space-y-4">
+      <b>Mlakhas</b>
+      <div class="text-sm space-y-1">
+        <div class="flex justify-between"><span class="text-muted">Wazn</span><b x-text="totalKg().toFixed(1) + ' kg'"></b></div>
+        <div class="flex justify-between"><span class="text-muted">Taswira</span><b x-text="photos() + ' / ' + lines()"></b></div>
+      </div>
+      <div class="rounded-2xl bg-brand-50 p-4 text-center">
+        <div class="text-xs text-muted">Taqdir (el point y3awed yewzen)</div>
+        <div class="text-3xl font-extrabold text-brand" x-text="(total() / 1000).toFixed(2) + ' DT'"></div>
+      </div>
+      <ul class="text-xs text-muted space-y-1.5">
+        <li class="flex gap-2">{{ icon('check','w-4 h-4 text-brand shrink-0') }} El point ychouf el déclaration w taswiret.</li>
+        <li class="flex gap-2">{{ icon('scale','w-4 h-4 text-brand shrink-0') }} Y3awed yewzen: <b>wazn el mizan howa elli y7seb</b>.</li>
+        <li class="flex gap-2">{{ icon('lock','w-4 h-4 text-brand shrink-0') }} Takked bel PIN, ba3d tjik el flous (wallet walla cash).</li>
+      </ul>
+      <button class="btn btn-green w-full h-12 disabled:opacity-40" :disabled="!lines() || sending">{{ icon('send','w-4 h-4') }} <span x-text="sending ? 'Na3thou...' : 'Ab3ath lel point'"></span></button>
+    </aside>
+  </form>
+</div>
+<script>
+function declare() {
+  return {
+    uuid: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())),
+    point: '{{ chosen or '' }}', kg: {}, pic: {}, lat: '', lng: '', sending: false,
+    tariffs: {{ tariffs|tojson }},
+    price(m) { return (this.tariffs[this.point] || {})[m] || 0; },
+    lines() { return Object.values(this.kg).filter(v => +v > 0).length; },
+    photos() { return Object.keys(this.kg).filter(k => +this.kg[k] > 0 && this.pic[k]).length; },
+    totalKg() { return Object.values(this.kg).reduce((a, v) => a + (+v || 0), 0); },
+    total() { return Object.entries(this.kg).reduce((a, [m, v]) => a + (+v || 0) * this.price(m), 0); },
+    seen: {},
+    async post(file, kind) {
+      const fd = new FormData(); fd.append('photo', file); fd.append('kind', kind);
+      fd.append('csrf_token', '{{ csrf_token }}');
+      const r = await fetch('/c/ai/photo', {method: 'POST', body: fd, headers: {'X-CSRF-Token': '{{ csrf_token }}'}});
+      return r.ok ? r.json() : {ok: false};
+    },
+    async ai(e, id, code) {
+      const f = e.target.files[0]; if (!f) return;
+      this.seen[id] = {text: 'na9ra fel taswira...', match: true};
+      const r = await this.post(f, 'material');
+      if (!r.ok) { this.seen[id] = {text: 'ma najjamtech na9ra', match: false}; return; }
+      const match = r.code === code;
+      this.seen[id] = {match, text: r.label + ' (' + Math.round(r.conf * 100) + '%)' + (match ? ' ✓ yetwaf9 m3a elli ktebt' : ' — mouch kif el matière elli khtart, el point bech ychouf')};
+    },
+    locate() { navigator.geolocation && navigator.geolocation.getCurrentPosition(p => { this.lat = p.coords.latitude; this.lng = p.coords.longitude; }); },
+  };
+}
+</script>
+{% endblock %}

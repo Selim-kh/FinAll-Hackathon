@@ -66,6 +66,38 @@ def assess(db: Session, sale: Sale) -> tuple[float, str, list[str]]:
     if f["age_days"] < 7 and f["total_kg"] > 120:
         reasons.append(("medium", "Compte jdid w awel bi3a kbira barcha"))
 
+    # ---- photos & declaration checks (sale declared by the collector, or photos taken at the point)
+    from app.services.images import find_reuse
+    for it in sale.items:
+        other = find_reuse(db, it.photo_hash, sale.id)
+        if other:
+            reasons.append(("high", f"Taswira {mats[it.material_id].name_darija.lower()} deja mesta3mla (vente #{other})"))
+        if it.declared_weight_g and it.weight_g:
+            gap = abs(it.weight_g - it.declared_weight_g) / max(it.declared_weight_g, 1)
+            if gap > 0.25:
+                reasons.append(("medium", f"{mats[it.material_id].name_darija}: déclaré {it.declared_weight_g / 1000:g} kg,"
+                                          f" mizan {it.weight_g / 1000:g} kg ({gap:.0%})"))
+    # AI ①: does the photo show the declared material?
+    from app.services.material_ai import LABELS
+    for it in sale.items:
+        code = mats[it.material_id].code
+        if it.ai_material and it.ai_conf and it.ai_conf >= 0.6 and it.ai_material != code:
+            if it.ai_material == "other":
+                reasons.append(("medium", f"AI: taswira '{mats[it.material_id].name_darija}' ma fihech matière "
+                                          f"recyclable ({it.ai_conf:.0%})"))
+            else:
+                reasons.append(("medium", f"AI: taswira fiha {LABELS[it.ai_material].lower()}, mouch "
+                                          f"{mats[it.material_id].name_darija.lower()} ({it.ai_conf:.0%})"))
+    if sale.channel == "phone" and not any(i.photo_hash for i in sale.items):
+        reasons.append(("medium", "Déclaration bla 7atta taswira"))
+    if sale.lat is not None and sale.lng is not None:
+        from app.models import CollectionPoint
+        pt = db.get(CollectionPoint, sale.point_id)
+        if pt and pt.lat is not None:
+            km = _km(sale.lat, sale.lng, pt.lat, pt.lng)
+            if km > 15:
+                reasons.append(("medium", f"Déclaré b3id {km:.0f} km 3al point"))
+
     # anomaly score: distance of log(weight) from the collector's median, 0..1
     model_score = 0.0
     if f["n_hist"] >= 5 and f["median_kg"]:
@@ -77,6 +109,13 @@ def assess(db: Session, sale: Sale) -> tuple[float, str, list[str]]:
     level = max((r[0] for r in reasons), key=lambda lv: LEVELS[lv], default="low")
     score = max(model_score, {"low": 0.05, "medium": 0.55, "high": 0.92}[level])
     return round(score, 2), level, [r[1] for r in reasons]
+
+
+def _km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    r = math.pi / 180
+    a = (math.sin((lat2 - lat1) * r / 2) ** 2
+         + math.cos(lat1 * r) * math.cos(lat2 * r) * math.sin((lng2 - lng1) * r / 2) ** 2)
+    return 12742 * math.asin(math.sqrt(a))
 
 
 def open_alert(db: Session, sale: Sale, reasons: list[str]) -> FraudAlert:

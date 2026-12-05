@@ -1,71 +1,112 @@
 {% extends "base_app.html" %}
+{% from "partials/money_modal.html" import money_confirm with context %}
 {% from "partials/pin_modal.html" import pin_modal with context %}
-{% block title %}{{ t('side_goals') }} — Raskl{% endblock %}
+{% from "collector/_plan.html" import plan_box %}
+{% block title %}Ahdefi & cha9a9ati — Raskl{% endblock %}
 {% block content %}
+<div class="flex flex-wrap items-end justify-between gap-3 mb-5">
+  <div><h1 class="text-2xl font-bold">Ahdefi & cha9a9ati</h1>
+    <p class="text-muted text-sm max-w-2xl">Hadfek (chnowa t7eb tousel lih) w el cha9a9a (win tkhabbi flousou) f blasa we7da. El flous fel cha9a9a <b>yetsakkrou</b> 7atta tousel. El IA t9ollek 9addech t7ott w fi 9addech men chhar, 3la dakhlek el 7a9i9i.</p></div>
+  <div class="card px-4 py-3 text-sm flex gap-5">
+    <div><div class="text-xs text-muted">Rasid tnajjem tesrfou</div><b class="text-lg">{{ w.balance_millimes|dt }} DT</b></div>
+    <div><div class="text-xs text-muted">{{ icon('lock','w-3 h-3 inline') }} F cha9a9ati</div><b class="text-lg text-brand-600">{{ w.savings_millimes|dt }} DT</b></div>
+  </div>
+</div>
 <div class="grid xl:grid-cols-3 gap-5">
   <section class="xl:col-span-2 space-y-5">
-    <div class="card p-6 bg-gradient-to-br from-white to-brand-50" x-data>
-      <div class="flex items-start gap-4">
-        <img src="/static/img/robot.svg" class="w-20 shrink-0" alt="">
-        <div>
-          <h2 class="font-bold text-lg">Coach financier</h2>
-          <p class="mt-1 text-ink leading-relaxed" id="coach-text">{{ coach.text }}</p>
-          <button class="mt-3 btn btn-soft h-10 px-4 text-sm" @click="raskl.say(document.getElementById('coach-text').innerText)">{{ icon('volume','w-4 h-4') }} Esma3</button>
-        </div>
+    {% if main and main_plan %}
+    <div class="card p-6 border-brand/30">
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="w-12 h-12 rounded-xl bg-brand-100 text-brand grid place-items-center">{{ icon(main[4],'w-6 h-6') }}</span>
+        <div class="flex-1"><div class="text-xs font-semibold text-brand uppercase">Hadfek el asli (khtartou fel inscription)</div>
+          <b class="text-lg">{{ main[1] }}</b> <span class="text-muted">· ~{{ main[2]|dt }} DT</span></div>
+        <a href="/c/goals?kind={{ {'equipment':'cart','family':'family','house':'house','health':'health'}.get(user.main_goal, 'other') }}&title={{ main[1]|urlencode }}&target={{ main[2] // 1000 }}{% if main_plan.best %}&monthly={{ (main_plan.best.monthly // 1000)|int }}{% endif %}#new" class="btn btn-green h-11 px-4 text-sm">{{ icon('piggy','w-4 h-4') }} A3mel cha9a9a lel hadaf</a>
       </div>
-      {% if coach.monthly %}
-      <div class="mt-5 grid grid-cols-3 gap-3 text-center">
-        <div class="rounded-xl bg-white border border-line p-3"><div class="text-xs text-muted">Dakhel / chhar</div><b>{{ coach.monthly|int|dt }} DT</b></div>
-        <div class="rounded-xl bg-white border border-line p-3"><div class="text-xs text-muted">Tawfir mnasa7</div><b>{{ coach.suggested|int|dt }} DT</b></div>
-        <div class="rounded-xl bg-white border border-line p-3"><div class="text-xs text-muted">Mensualité max</div><b>{{ coach.installment|int|dt }} DT</b></div>
-      </div>
-      {% endif %}
+      {{ plan_box(main_plan) }}
     </div>
-
-    {% for g in goals %}
-    <div class="card p-6 {{ 'opacity-70' if g.status != 'active' }}">
-      <div class="flex items-center gap-4">
-        <img src="/static/img/cart.svg" class="w-24 shrink-0" alt="">
-        <div class="flex-1 min-w-0">
-          <div class="flex items-center gap-2"><h3 class="font-bold text-lg truncate">{{ g.title }}</h3>
-            {% if g.status == 'done' %}<span class="chip bg-gold/20 text-[#9A6E00]">🎉 Kmel</span>{% elif g.status == 'cancelled' %}<span class="chip bg-line text-muted">Tna77a</span>{% endif %}</div>
-          <div class="text-sm text-muted">{{ g.saved_millimes|dt }} / {{ g.target_millimes|dt }} DT{% if g.monthly_plan_millimes %} · plan {{ g.monthly_plan_millimes|dt }} DT/chhar{% endif %}</div>
-          <div class="mt-2 h-3 rounded-full bg-brand-100 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-r from-brand-600 to-lime-brand" style="width: {{ g.pct }}%"></div></div>
+    {% endif %}
+    {% for g in goals %}{% set kd = kinds.get(g.kind, kinds['other']) %}{% set left = g.target_millimes - g.saved_millimes %}
+    <div class="card p-6 {{ 'opacity-60' if g.status in ('opened', 'cancelled') }}">
+      <div class="flex items-center gap-5">
+        {# the jar fills up #}
+        <div class="relative w-20 h-24 shrink-0">
+          <div class="absolute inset-x-2 top-0 h-3 rounded-t-lg bg-[#C9A27A]"></div>
+          <div class="absolute inset-x-0 top-2.5 bottom-0 rounded-[18px] border-[3px] border-[#C9A27A] bg-[#FFF8EE] overflow-hidden">
+            <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-gold to-[#FFE08A] transition-all" style="height: {{ g.pct }}%"></div>
+            <span class="absolute inset-0 grid place-items-center text-[#8A5A2B]">{{ icon(kd[1],'w-7 h-7') }}</span>
+          </div>
+          {% if g.status == 'active' %}<span class="absolute -right-1 -bottom-1 w-7 h-7 rounded-full bg-ink text-white grid place-items-center">{{ icon('lock','w-3.5 h-3.5') }}</span>{% endif %}
         </div>
-        <div class="text-2xl font-extrabold text-brand-600">{{ g.pct }}%</div>
+        <div class="flex-1 min-w-0">
+          <div class="flex flex-wrap items-center gap-2"><h3 class="font-bold text-lg truncate">{{ g.title }}</h3>
+            {% if g.status == 'done' %}<span class="chip bg-gold/30 text-[#7A5600]">🎉 Kemlet — tnajjem tkassarha</span>
+            {% elif g.status == 'opened' %}<span class="chip bg-line text-muted">Mkassra</span>
+            {% elif g.status == 'cancelled' %}<span class="chip bg-line text-muted">Tna77at</span>
+            {% else %}<span class="chip bg-ink text-white">{{ icon('lock','w-3 h-3') }} msakkra</span>{% endif %}</div>
+          <div class="text-sm text-muted">{{ g.saved_millimes|dt }} / {{ g.target_millimes|dt }} DT{% if g.status == 'active' %} · baqi <b class="text-ink">{{ left|dt }} DT</b>{% endif %}{% if g.monthly_plan_millimes %} · plan {{ g.monthly_plan_millimes|dt }} DT/chhar{% endif %}</div>
+          <div class="mt-2 h-3 rounded-full bg-[#FFF1D6] overflow-hidden"><div class="h-full rounded-full bg-gradient-to-r from-gold to-[#FFB800]" style="width: {{ g.pct }}%"></div></div>
+          <div class="mt-1 text-xs text-muted">Bdit {{ g.created_at.strftime('%d/%m/%Y') }}</div>
+        </div>
+        <div class="text-2xl font-extrabold text-[#B98500]">{{ g.pct }}%</div>
       </div>
       {% if g.status == 'active' %}
-      <div class="mt-5 grid sm:grid-cols-[1fr_auto] gap-3">
-        <form method="post" action="/c/goals/{{ g.id }}/save" class="flex gap-2">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <input name="amount" required inputmode="decimal" class="field" placeholder="9addech twaffer? (DT)">
-          {{ pin_modal(icon('piggy','w-4 h-4') ~ ' Waffer', 'btn btn-green h-[52px] px-5 shrink-0') }}
-        </form>
-        {% if g.saved_millimes %}
-        <form method="post" action="/c/goals/{{ g.id }}/break">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          {{ pin_modal('Rajja3 lel wallet', 'btn btn-soft h-[52px] px-4 w-full text-sm', sub='El flous el mwaffra terja3 lel wallet.') }}
-        </form>
-        {% endif %}
-      </div>
+      <form method="post" action="/c/goals/{{ g.id }}/save" class="mt-5 grid sm:grid-cols-[1fr_200px] gap-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div><input name="amount" required inputmode="decimal" class="field" placeholder="9addech t7ott? (DT)">
+          <div class="mt-2 flex flex-wrap gap-1.5">{% for v in [5, 10, 20, 50] %}<button type="button" class="chip bg-white border border-line" @click="$el.closest('form').amount.value={{ v }}">{{ v }} DT</button>{% endfor %}</div></div>
+        {{ money_confirm(icon('piggy','w-4 h-4') ~ ' 7ott fel cha9a9a', w.balance_millimes, what='7ott fel cha9a9a', dest='L « ' ~ g.title ~ ' »', cls='btn btn-green h-[52px] w-full', cap=left) }}
+      </form>
+      <p class="mt-2 text-xs text-muted">{{ icon('lock','w-3.5 h-3.5 inline') }} Ma titkassarch 9bal {{ g.target_millimes|dt }} DT — hedha howa el sirr mte3 el cha9a9a.</p>
+      {% if plans.get(g.id) %}{{ plan_box(plans[g.id]) }}{% endif %}
+      {% elif g.status == 'done' %}
+      <form method="post" action="/c/goals/{{ g.id }}/break" class="mt-5">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {{ pin_modal('🔨 Kassar el cha9a9a (' ~ (g.saved_millimes|dt) ~ ' DT lel wallet)', 'btn h-12 w-full bg-gold text-ink font-bold', sub='El flous yerja3ou lel rasid mte3ek. Mabrouk!') }}
+      </form>
+      {% endif %}
+      {% set dep = deposits.get(g.id, []) %}
+      {% if dep %}
+      <details class="mt-4 text-sm"><summary class="cursor-pointer text-brand font-semibold">Historique ({{ dep|length }})</summary>
+        <div class="mt-2 divide-y divide-line">{% for t in dep[:12] %}
+          <div class="flex justify-between py-1.5"><span class="text-muted">{{ t.created_at.strftime('%d/%m/%Y %H:%M') }}</span>
+            <b class="{{ 'text-[#B98500]' if t.amount_millimes < 0 else 'text-brand-600' }}">{{ ('+ ' if t.amount_millimes < 0 else '− ') ~ ((t.amount_millimes|abs)|dt) }} DT {{ 'fel cha9a9a' if t.amount_millimes < 0 else '(tkassret)' }}</b></div>{% endfor %}</div>
+      </details>
       {% endif %}
     </div>
+    {% else %}
+    <div class="card p-8 text-center text-muted">Ma 3andekch cha9a9a. A3mel we7da 3al imin: 7atta 5 DT fel jem3a ywasslouk.</div>
     {% endfor %}
+
   </section>
 
-  <section class="card p-6 h-fit">
-    <h2 class="font-bold text-lg flex items-center gap-2">{{ icon('target','w-5 h-5 text-danger') }} Hadaf jdid</h2>
-    <form method="post" action="/c/goals" class="mt-4 space-y-4">
+  <section class="card p-6 h-fit" id="new">
+    <h2 class="font-bold text-lg flex items-center gap-2">{{ icon('piggy','w-5 h-5 text-[#B98500]') }} Cha9a9a jdida</h2>
+    <form method="post" action="/c/goals" class="mt-4 space-y-4"
+          x-data="{kind: '{{ request.query_params.get('kind', 'moto') if request.query_params.get('kind') in kinds else 'moto' }}', target: '{{ request.query_params.get('target','') }}', months: 6, inc: {{ monthly }}, maxr: {{ rates[2] }}, recr: {{ rates[1] }},
+                   get t() { return Math.round((parseFloat(String(this.target).replace(',', '.')) || 0) * 1000) },
+                   get m() { return this.t ? Math.ceil(this.t / this.months / 1000) * 1000 : 0 },
+                   get share() { return this.inc ? this.m / this.inc : 0 },
+                   get rec() { return this.inc && this.t ? Math.max(1, Math.ceil(this.t / (this.inc * this.recr))) : 0 } }">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <div class="flex flex-wrap gap-2">
-        {% for s, v in [('Charrette jdida',400),('3arba lel jam3',300),('Telifoun',350),('Lebsa lel 3id',120)] %}
-        <button type="button" class="chip bg-brand-50 border border-line text-brand py-1.5 px-3" @click="$el.form.title.value='{{ s }}'; $el.form.target.value={{ v }}">{{ s }}</button>
+      <input type="hidden" name="kind" :value="kind">
+      <div class="grid grid-cols-4 gap-2">
+        {% for k, (l, ic) in kinds.items() %}
+        <button type="button" @click="kind='{{ k }}'; if (!$el.form.title.value || $el.form.title.dataset.auto) { $el.form.title.value='{{ l }}'; $el.form.title.dataset.auto=1 }"
+                class="rounded-xl border-2 p-2 flex flex-col items-center gap-1 text-[11px] font-semibold" :class="kind==='{{ k }}' ? 'border-gold bg-gold/15' : 'border-line'">
+          <span class="text-[#8A5A2B]">{{ icon(ic,'w-5 h-5') }}</span>{{ l.split(' ')[0] }}</button>
         {% endfor %}
       </div>
-      <div><label class="label">Chnowa t7eb techri?</label><input name="title" required class="field" placeholder="Charrette jdida"></div>
-      <div><label class="label">Soumou (DT)</label><input name="target" required inputmode="decimal" class="field" placeholder="400"></div>
-      <div><label class="label">9addech twaffer kol chhar? (ikhtiyari)</label><input name="monthly" inputmode="decimal" class="field" placeholder="50"></div>
-      <button class="btn btn-green w-full h-12">{{ icon('plus','w-4 h-4') }} Zid el hadaf</button>
+      <div><label class="label">Chnowa t7eb techri?</label><input name="title" required class="field" placeholder="Moto Forza" value="{{ request.query_params.get('title','') }}" @input="$el.dataset.auto=''"></div>
+      <div><label class="label">Soumou (DT)</label><input name="target" required inputmode="decimal" class="field" placeholder="2500" x-model="target"></div>
+      <div><label class="label">Fi 9addech men chhar?</label>
+        <div class="grid grid-cols-5 gap-1.5">{% for n in [3, 6, 9, 12, 18] %}<button type="button" class="rounded-lg border-2 py-2 text-sm font-bold" :class="months === {{ n }} ? 'border-brand bg-brand-50 text-brand' : 'border-line'" @click="months = {{ n }}">{{ n }}</button>{% endfor %}</div>
+        <p class="mt-1 text-xs text-brand" x-show="rec" x-cloak>{{ icon('sparkles','w-3 h-3 inline') }} Nasi7a: <b x-text="rec + ' chhar'"></b> (<span x-text="Math.round(recr * 100)"></span> % men dakhlek ~<span x-text="Math.round(inc / 1000)"></span> DT/chhar). <button type="button" class="underline" @click="months = rec">A5tar</button></p></div>
+      <input type="hidden" name="monthly" :value="m ? (m / 1000) : ''">
+      <div class="rounded-xl p-3 text-sm" :class="share > maxr ? 'bg-danger/10 text-danger' : 'bg-brand-50'" x-show="m" x-cloak>
+        <b x-text="(m / 1000) + ' DT kol chhar'"></b> · <span x-text="Math.round(share * 100) + ' % men dakhlek'"></span>
+        <span x-show="share > maxr"> — te9il barcha 3al profil mte3ek: zid chhour.</span></div>
+      <button class="btn btn-green w-full h-12">{{ icon('plus','w-4 h-4') }} A3mel el cha9a9a</button>
+      <p class="text-xs text-muted">Max 3 cha9a9at mafthou7in. Kol 7att b PIN.</p>
     </form>
   </section>
 </div>

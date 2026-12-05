@@ -20,10 +20,16 @@ class Sale(TimestampMixin, Base):
     total_millimes: Mapped[int] = mapped_column(Integer, default=0)
     payment_method: Mapped[str | None] = mapped_column(String(8))  # cash|wallet
     paid: Mapped[bool] = mapped_column(Boolean, default=False)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime)  # when the collector really got the money
     risk_score: Mapped[float | None] = mapped_column(Float)
     risk_level: Mapped[str | None] = mapped_column(String(8))  # low|medium|high
     risk_reasons: Mapped[list | None] = mapped_column(JSON)
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # sale declared by the collector from his phone (channel=phone, status=declared)
+    note: Mapped[str | None] = mapped_column(String(300))  # collector's message
+    point_note: Mapped[str | None] = mapped_column(String(300))  # refusal reason / agent remark
+    lat: Mapped[float | None] = mapped_column(Float)
+    lng: Mapped[float | None] = mapped_column(Float)
 
     items: Mapped[list["SaleItem"]] = relationship(cascade="all, delete-orphan")
     participants: Mapped[list["SaleParticipant"]] = relationship(cascade="all, delete-orphan")
@@ -39,6 +45,10 @@ class SaleItem(Base):
     price_per_kg_millimes: Mapped[int] = mapped_column(Integer)
     amount_millimes: Mapped[int] = mapped_column(Integer)
     photo_path: Mapped[str | None] = mapped_column(String(200))
+    photo_hash: Mapped[str | None] = mapped_column(String(32), index=True)  # perceptual hash (reuse detection)
+    ai_material: Mapped[str | None] = mapped_column(String(12))  # what the AI sees in the photo
+    ai_conf: Mapped[float | None] = mapped_column(Float)
+    declared_weight_g: Mapped[int | None] = mapped_column(Integer)  # what the collector declared
 
 
 class SaleParticipant(Base):

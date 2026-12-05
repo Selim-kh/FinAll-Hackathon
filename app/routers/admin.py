@@ -8,9 +8,9 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import require_role, verify_csrf
-from app.models import (AuditLog, Campaign, CollectionPoint, Consent, FraudAlert, Material, Sale, SaleItem,
-                        SaleParticipant, User, VoiceLog, Wallet)
-from app.services import audit, insights
+from app.models import (AuditLog, Campaign, CollectionPoint, Consent, FraudAlert, Material, PointsLedger, Report,
+                        Sale, SaleItem, SaleParticipant, User, VoiceLog, Wallet)
+from app.services import audit, insights, scoring
 from app.services import sales as sales_svc
 from app.services.accounts import GOVERNORATES
 from app.templating import flash, render
@@ -66,9 +66,42 @@ def dashboard(request: Request, user: User = Depends(guard), db: Session = Depen
                             .limit(5)).all()
     alerts = db.scalars(select(FraudAlert).where(FraudAlert.status.in_(("open", "contested")))
                         .order_by(FraudAlert.created_at.desc()).limit(4)).all()
-    return render(request, "admin/dashboard.html", user=user, nav="home", kpi=kpi, days=days, per_day=per_day,
+    kpi["pending_points"] = kpi["points_pending"]
+    wd = watch_data(db)
+    return render(request, "admin/dashboard.html", user=user, nav="home", kpi=kpi, days=days, per_day=per_day, wd=wd,
                   by_mat=[(n, (g or 0) / 1000) for n, g in by_mat], risk=risk, top_points=top_points,
                   alerts=alerts, ranking=insights.governorate_ranking(db)[:5])
+
+
+# ------------------------------------------------------------------ watch-list: nothing slips by
+
+def watch_data(db: Session) -> dict:
+    from app.models import Referral
+    now = datetime.now()
+    dups = insights.duplicate_photos(db)
+    idle = insights.idle_points(db)
+    pts = db.scalars(select(CollectionPoint).where(CollectionPoint.verified.is_(True))).all()
+    pscores = sorted(((p, scoring.point_score(db, p)) for p in pts), key=lambda x: x[1]["total"])
+    debts = [(p, s["rep"]) for p, s in pscores if s["rep"]["unpaid"]]
+    refs = db.scalars(select(Referral)).all()
+    stale = [r for r in refs if r.status == "pending" and r.created_at < now - timedelta(days=30)]
+    per_sponsor = {}
+    for r in refs:
+        per_sponsor.setdefault(r.sponsor_id, []).append(r)
+    # sponsors who bring many people that never sell: possible fake accounts for the bonus
+    odd = [(db.get(User, sid), len(rs), sum(1 for r in rs if r.status == "granted")) for sid, rs in per_sponsor.items()
+           if len(rs) >= 3 and sum(1 for r in rs if r.status == "granted") / len(rs) < 0.34]
+    return {"dups": dups, "idle": idle, "pscores": pscores, "debts": debts,
+            "refs": {"total": len(refs), "granted": sum(1 for r in refs if r.status == "granted"),
+                     "pending": sum(1 for r in refs if r.status == "pending"), "stale": stale, "odd": odd},
+            "reports_open": db.scalar(select(func.count(Report.id)).where(Report.status == "open")) or 0}
+
+
+@router.get("/watch")
+def watch(request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
+    w = watch_data(db)
+    people = {u.id: u for u in db.scalars(select(User).where(User.id.in_([r.newcomer_id for r in w["refs"]["stale"]])))}
+    return render(request, "admin/watch.html", user=user, nav="watch", w=w, people=people)
 
 
 # ------------------------------------------------------------------ TrustAI queue
@@ -114,7 +147,9 @@ def points(request: Request, user: User = Depends(guard), db: Session = Depends(
     rows = db.scalars(select(CollectionPoint).order_by(CollectionPoint.verified, CollectionPoint.created_at.desc())).all()
     owners = {u.id: u for u in db.scalars(select(User).where(User.role == "point"))}
     stats = {p.id: insights.point_stats(db, p) for p in rows if p.verified}
-    return render(request, "admin/points.html", user=user, nav="points", rows=rows, owners=owners, stats=stats)
+    pscore = {p.id: scoring.point_score(db, p) for p in rows if p.verified}
+    return render(request, "admin/points.html", user=user, nav="points", rows=rows, owners=owners, stats=stats,
+                  pscore=pscore)
 
 
 @router.post("/points/{point_id}/{action}", dependencies=[Depends(verify_csrf)])
@@ -130,6 +165,51 @@ def point_action(point_id: int, action: str, request: Request, user: User = Depe
     db.commit()
     flash(request, f"{p.name}: {'vérifié ✓ — ynajjem ysajjel bi3at' if p.verified else 'suspendu'}.")
     return _back("/admin/points")
+
+
+# ------------------------------------------------------------------ reports (signalements)
+
+REPORT_PENALTY = 50  # points cut from the target when a report is founded
+
+
+@router.get("/reports")
+def reports(request: Request, status: str = "open", user: User = Depends(guard), db: Session = Depends(get_db)):
+    from app.routers.collector import REPORT_REASONS
+    stmt = select(Report).order_by(Report.created_at.desc())
+    if status:
+        stmt = stmt.where(Report.status == status)
+    rows = db.scalars(stmt.limit(200)).all()
+    ids = {r.reporter_id for r in rows} | {r.target_id for r in rows}
+    people = {u.id: u for u in db.scalars(select(User).where(User.id.in_(ids)))} if ids else {}
+    sales = {s.id: s for s in db.scalars(select(Sale).where(Sale.id.in_([r.sale_id for r in rows if r.sale_id])))}
+    history = {uid: dict(db.execute(select(Report.status, func.count(Report.id)).where(Report.target_id == uid)
+                                    .group_by(Report.status)).all()) for uid in {r.target_id for r in rows}}
+    return render(request, "admin/reports.html", user=user, nav="reports", rows=rows, people=people, sales=sales,
+                  history=history, status=status, reasons=REPORT_REASONS, penalty=REPORT_PENALTY)
+
+
+@router.post("/reports/{rid}/{decision}", dependencies=[Depends(verify_csrf)])
+async def report_decide(rid: int, decision: str, request: Request, user: User = Depends(guard),
+                        db: Session = Depends(get_db)):
+    r = db.get(Report, rid)
+    if not r or decision not in ("founded", "unfounded"):
+        raise HTTPException(404)
+    if r.status != "open":
+        flash(request, "Signalement deja traité.", "err")
+        return _back("/admin/reports")
+    r.status, r.decided_by, r.decided_at = decision, user.id, datetime.now()
+    if decision == "founded":
+        r.points_cut = REPORT_PENALTY
+        db.add(PointsLedger(user_id=r.target_id, amount=-REPORT_PENALTY, reason="report_sanction", ref_id=r.id))
+    note = ((await request.form()).get("note") or "").strip()[:200]
+    audit.log(db, f"report_{decision}", actor_id=user.id, target_type="report", target_id=r.id, note=note)
+    if decision == "founded":
+        target = db.get(User, r.target_id)
+        scoring.record(db, target, f"Signalement fondé #{r.id}")
+    db.commit()
+    flash(request, "Fondé: -%d points + impact score fiabilité." % REPORT_PENALTY if decision == "founded"
+          else "Non fondé: aucun impact.")
+    return _back("/admin/reports")
 
 
 # ------------------------------------------------------------------ users

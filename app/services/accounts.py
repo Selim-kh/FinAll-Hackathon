@@ -9,10 +9,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models import Card, CollectionPoint, Material, PointPrice, Referral, User, Wallet
+from app.models import Card, CollectionPoint, Material, PointPrice, PointsLedger, Referral, User, Wallet
 from app.security import hash_secret, verify_secret
 
-CARD_RE = re.compile(r"^B-?\d{5}$", re.I)
+CARD_RE = re.compile(r"^[BP]-?\d{5}$", re.I)  # B = collector, P = point agent
 
 GOVERNORATES = [
     "Tunis", "Ariana", "Ben Arous", "Manouba", "Nabeul", "Zaghouan", "Bizerte", "Béja",
@@ -47,7 +47,8 @@ def normalize_card(raw: str) -> str:
     if raw.startswith("RASKL:"):
         raw = raw[6:]
     digits = re.sub(r"\D", "", raw)
-    return f"B-{digits}"
+    prefix = "P" if raw.startswith("P") else "B"
+    return f"{prefix}-{digits}"
 
 
 def find_by_identifier(db: Session, identifier: str) -> User | None:
@@ -128,11 +129,39 @@ def new_referral_code(db: Session) -> str:
             return code
 
 
-def new_card_code(db: Session) -> str:
+WELCOME_POINTS = 100  # shown at sign-up, locked until the first confirmed sale (anti fake accounts)
+
+
+def new_card_code(db: Session, prefix: str = "B") -> str:
+    """Unique card number: B-xxxxx for collectors, P-xxxxx for point agents (DB unique index too)."""
     while True:
-        code = f"B-{random.randint(10000, 99999)}"
+        code = f"{prefix}-{random.randint(10000, 99999)}"
         if not db.scalar(select(Card.id).where(Card.code == code)):
             return code
+
+
+HEARD_FROM = {
+    "point": "Point de collecte",
+    "barbech": "Barbech ekher (sa7bi / jari)",
+    "association": "Association walla municipalité",
+    "social": "Facebook / TikTok",
+    "radio": "Radio walla TV",
+    "other": "7aja okhra",
+}
+PROFILES = {  # what collecting means for this person -> we adapt tips, goals and services
+    "main": ("Hedhi khedmti el asliya", "N3ayech biha 3ayelti"),
+    "extra": ("Dakhel zeyed", "3andi khedma okhra w hedhi t3awenni"),
+    "occasional": ("Ki nal9a wa9t", "Étudiant, retraité walla mara mara"),
+}
+GOALS = {  # main goal -> suggested savings goal + the service we push first
+    "family": ("Masrouf el 3ayla", "Waffer lel 3ayla w lel ghfelet", 200_000, "/c/goals", "piggy"),
+    "equipment": ("Charrette / 3arba jdida", "Nechri 3arba walla charrette bech nejma3 akther", 300_000,
+                  "/c/goals", "cart"),
+    "health": ("Sa77a w assurance", "Assurance sa77a lia w l 3ayelti", 60_000, "/c/services", "shield"),
+    "debts": ("N5alles dyouni", "N5alles el dyoun chwaya b chwaya", 150_000, "/c/wallet", "bill"),
+    "project": ("Machrou3 sghir", "N7el machrou3 (point de collecte, 7anout...)", 1_000_000, "/c/score", "store"),
+    "house": ("Dar w kre", "Nwaffer lel kre walla nsalla7 dari", 400_000, "/c/goals", "home"),
+}
 
 
 def validate_collector_signup(db: Session, data: dict) -> dict:
@@ -157,8 +186,18 @@ def validate_collector_signup(db: Session, data: dict) -> dict:
     ref = (data.get("referral_code") or "").strip().upper()
     if ref and not db.scalar(select(User.id).where(User.referral_code == ref)):
         raise AuthError("err_referral")
+    heard = data.get("heard_from")
+    if heard not in HEARD_FROM:
+        raise AuthError("err_heard")
+    profile = data.get("collector_profile")
+    if profile not in PROFILES:
+        raise AuthError("err_profile")
+    goal = data.get("main_goal")
+    if goal not in GOALS:
+        raise AuthError("err_goal")
     return {"role": "collector", "full_name": name, "phone": phone, "birth_date": birth.isoformat(),
-            "governorate": gov, "referral_code": ref}
+            "governorate": gov, "referral_code": ref, "heard_from": heard, "collector_profile": profile,
+            "main_goal": goal}
 
 
 def validate_point_signup(db: Session, data: dict) -> dict:
@@ -177,8 +216,19 @@ def validate_point_signup(db: Session, data: dict) -> dict:
     gov = data.get("governorate")
     if gov not in GOVERNORATES:
         raise AuthError("err_governorate")
+    # the point sets its own price per kg from day one (it can change it later in « Tarifet »)
+    prices = {}
+    for code in DEFAULT_PRICES:
+        raw = str(data.get(f"price_{code}") or "").replace(",", ".").strip()
+        try:
+            val = round(float(raw) * 1000)
+        except ValueError:
+            raise AuthError("err_prices") from None
+        if not 0 < val <= 20_000:
+            raise AuthError("err_prices")
+        prices[code] = val
     cleaned.update(role="point", business_name=business, full_name=name, phone=phone, governorate=gov,
-                   address=(data.get("address") or "").strip())
+                   address=(data.get("address") or "").strip(), prices=prices)
     return cleaned
 
 
@@ -193,12 +243,17 @@ def create_account(db: Session, pending: dict, pin: str) -> User:
         governorate=pending["governorate"],
         birth_date=date.fromisoformat(pending["birth_date"]) if pending.get("birth_date") else None,
         referral_code=new_referral_code(db),
+        heard_from=pending.get("heard_from"),
+        collector_profile=pending.get("collector_profile"),
+        main_goal=pending.get("main_goal"),
     )
     db.add(user)
     db.flush()
+    # every user: wallet at 0 DT, a unique card, 100 welcome points locked until the first confirmed sale
+    db.add(Wallet(user_id=user.id))
+    db.add(Card(code=new_card_code(db, "B" if role == "collector" else "P"), user_id=user.id))
+    db.add(PointsLedger(user_id=user.id, amount=WELCOME_POINTS, reason="welcome", status="locked"))
     if role == "collector":
-        db.add(Wallet(user_id=user.id))
-        db.add(Card(code=new_card_code(db), user_id=user.id))
         if pending.get("referral_code"):
             sponsor = db.scalar(select(User).where(User.referral_code == pending["referral_code"]))
             if sponsor:
@@ -213,5 +268,6 @@ def create_account(db: Session, pending: dict, pin: str) -> User:
         db.flush()
         for mat in db.scalars(select(Material)):
             db.add(PointPrice(point_id=point.id, material_id=mat.id,
-                              price_millimes_per_kg=DEFAULT_PRICES.get(mat.code, 500)))
+                              price_millimes_per_kg=(pending.get("prices") or {}).get(
+                                  mat.code, DEFAULT_PRICES.get(mat.code, 500))))
     return user

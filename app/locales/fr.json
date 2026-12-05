@@ -25,7 +25,7 @@
   "side_wallet": "Mon argent",
   "side_ops": "Mes opérations",
   "side_points": "Points et cadeaux",
-  "side_goals": "Mes objectifs",
+  "side_goals": "Objectifs & tirelire",
   "side_services": "Services financiers",
   "side_voice": "Assistant vocal",
   "side_more": "Plus",
@@ -33,5 +33,12 @@
   "help": "Aide",
   "err_pin_wrong": "Code secret incorrect.",
   "err_bad_credentials": "Code ou PIN incorrect.",
-  "err_locked": "Compte bloqué {minutes} min après 5 erreurs."
+  "err_locked": "Compte bloqué {minutes} min après 5 erreurs.",
+  "f_heard": "Comment avez-vous connu Raskl ?",
+  "f_profile": "Que représente cette activité pour vous ?",
+  "f_goal": "Quel est votre objectif principal ?",
+  "err_heard": "Indiquez comment vous avez connu Raskl.",
+  "err_profile": "Choisissez votre profil.",
+  "err_goal": "Choisissez votre objectif.",
+  "err_prices": "Tarifs : indiquez un prix entre 0,001 et 20 DT/kg pour chaque matière."
 }

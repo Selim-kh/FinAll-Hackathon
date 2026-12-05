@@ -19,9 +19,14 @@ body{font-family:'Poppins',system-ui,sans-serif;color:var(--ink);-webkit-font-sm
 /* score ring */
 .ring{--p:78;background:conic-gradient(var(--green-600) calc(var(--p)*1%),#E6F0E9 0);border-radius:50%}
 /* sidebar */
-.side-link{display:flex;align-items:center;gap:.85rem;padding:.7rem 1rem;border-radius:.8rem;color:#E4F4EA;font-weight:500;font-size:.92rem;transition:.15s}
-.side-link:hover{background:rgba(255,255,255,.08)}
-.side-link.active{background:#fff;color:var(--green);font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+.side-link{display:flex;align-items:center;gap:.8rem;padding:.65rem .8rem;border-radius:.9rem;color:#F0FAF3;font-weight:500;font-size:.95rem;transition:background .15s,color .15s;border:1px solid transparent}
+.side-link:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.12)}
+.side-link:focus-visible{outline:2px solid #C7F26B;outline-offset:2px}
+.side-ic{width:2.1rem;height:2.1rem;flex-shrink:0;border-radius:.65rem;display:grid;place-items:center;background:rgba(255,255,255,.12)}
+.side-link.active{background:#fff;color:var(--green);font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.side-link.active .side-ic{background:var(--green);color:#fff}
+.no-scrollbar{scrollbar-width:none;-ms-overflow-style:none}
+.no-scrollbar::-webkit-scrollbar{display:none}
 /* PIN keypad */
 .key{height:3.6rem;border-radius:1rem;background:#fff;border:1.5px solid var(--line);font-size:1.4rem;font-weight:600;transition:.1s}
 .key:active{transform:scale(.96);background:var(--green-50)}

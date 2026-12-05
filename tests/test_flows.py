@@ -3,6 +3,8 @@ import os
 import re
 import tempfile
 
+os.environ["SMS_MODE"] = "demo"  # tests must NEVER send real SMS
+
 os.environ.setdefault("DATABASE_URL", f"sqlite:///{os.path.join(tempfile.mkdtemp(), 'flows.db')}")
 
 import pytest  # noqa: E402

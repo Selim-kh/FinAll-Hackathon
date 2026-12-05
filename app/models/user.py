@@ -27,6 +27,9 @@ class User(TimestampMixin, Base):
     referred_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     level: Mapped[str] = mapped_column(String(8), default="green")  # green|silver|gold
     status: Mapped[str] = mapped_column(String(10), default="active")  # active|blocked
+    heard_from: Mapped[str | None] = mapped_column(String(20))  # how they discovered Raskl
+    collector_profile: Mapped[str | None] = mapped_column(String(16))  # main|extra|occasional
+    main_goal: Mapped[str | None] = mapped_column(String(16))  # family|equipment|health|debts|project|house
     insurance_opt_in: Mapped[bool] = mapped_column(Boolean, default=False)
     failed_pin: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime)

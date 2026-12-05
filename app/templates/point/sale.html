@@ -99,7 +99,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <p class="label">Khlas</p>
       <div class="grid grid-cols-2 gap-2">
-        {% for v, l, ic in [('wallet','Wallet','wallet'),('cash','Cash','cash')] %}
+        {% for v, l, ic in [('wallet','Wallet','wallet'),('cash','Cash','cash'),('later','Ba3d','bill')] %}
         <label class="cursor-pointer"><input type="radio" name="payment_method" value="{{ v }}" class="peer sr-only" {{ 'checked' if loop.first }}>
           <span class="flex flex-col items-center gap-1 rounded-xl border-2 border-line p-3 peer-checked:border-brand-600 peer-checked:bg-brand-50 font-semibold text-sm">{{ icon(ic,'w-5 h-5') }}{{ l }}</span></label>
         {% endfor %}
@@ -145,7 +145,7 @@
       {% for it in sale.items %}<li class="flex justify-between"><span>{{ mat_by_id[it.material_id].name_darija }} {{ it.weight_g|kg }} kg</span><b>{{ it.amount_millimes|dt }} DT</b></li>{% endfor %}
     </ul>
     <div class="mt-3 pt-3 border-t border-line flex justify-between text-lg"><span>Total</span><b class="text-brand">{{ sale.total_millimes|dt }} DT</b></div>
-    <div class="mt-1 text-sm text-muted">Khlas: {{ 'Wallet' if sale.payment_method == 'wallet' else 'Cash' }}</div>
+    <div class="mt-1 text-sm text-muted">Khlas: {{ {'wallet': 'Wallet (men wallet el point)', 'cash': 'Cash — el barbech yakked elli 9bedh', 'later': 'Ba3d (dette visible lel barbech)'}.get(sale.payment_method, sale.payment_method) }}</div>
     <button class="mt-4 btn btn-soft w-full h-11" @click="raskl.say('{% for it in sale.items %}{{ mat_by_id[it.material_id].name_darija }} {{ it.weight_g|kg }} kilo, {% endfor %} total {{ sale.total_millimes|dt }} dinar')">{{ icon('volume','w-4 h-4') }} A9ra el ticket bel sout</button>
   </section>
 </div>

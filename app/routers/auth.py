@@ -1,14 +1,15 @@
+import time
+
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from app import i18n
-from app.config import settings
 from app.database import get_db
 from app.deps import ROLE_HOME, current_user_optional, verify_csrf
 from app.models import User
 from app.security import hash_secret, new_otp, valid_pin, verify_secret
-from app.services import accounts, audit
+from app.services import accounts, audit, sms
 from app.services.accounts import GOVERNORATES, AuthError
 from app.templating import render
 
@@ -107,12 +108,52 @@ async def register_submit(request: Request, db: Session = Depends(get_db)):
     except AuthError as exc:
         return render(request, "auth/_register_form.html", role=role, governorates=GOVERNORATES,
                       data=form, error=_err(request, exc))
+    pending["sends"] = 0
+    return _send_code(request, pending)
+
+
+def _send_code(request: Request, pending: dict, error: str | None = None):
+    """New 6-digit code, sent in the background (demo: shown on screen)."""
     otp = new_otp()
     pending["otp_hash"] = hash_secret(otp)
     pending["step"] = "otp"
+    pending["sends"] = pending.get("sends", 0) + 1
+    pending["sent_at"] = time.time()
     request.session["pending"] = pending
-    print(f"[Raskl OTP simulé] {pending['phone']} -> {otp}")  # console, as in the plan
-    return render(request, "auth/_otp.html", phone=pending["phone"], demo_otp=otp if settings.demo_mode else None)
+    sms.send_otp(pending["phone"], otp)
+    return _otp_screen(request, pending, error)
+
+
+def _otp_screen(request: Request, pending: dict, error: str | None = None):
+    st = sms.status(pending["phone"])
+    show = st.get("code") if st.get("state") in ("demo", "failed") else None
+    wait = max(0, int(sms.RESEND_AFTER_SECONDS - (time.time() - pending.get("sent_at", 0))))
+    return render(request, "auth/_otp.html", phone=pending["phone"], demo_otp=show, sms_state=st.get("state"),
+                  error=error, resend_wait=wait, can_resend=pending.get("sends", 0) < sms.MAX_SENDS_PER_SIGNUP)
+
+
+@router.get("/otp/status")
+def otp_status(request: Request):
+    """Polled by the OTP screen while the SMS is being sent."""
+    pending = request.session.get("pending")
+    if not pending or pending.get("step") != "otp":
+        return HTMLResponse("")
+    st = sms.status(pending["phone"])
+    return render(request, "auth/_otp_status.html", state=st.get("state"), reason=st.get("error"),
+                  code=st.get("code") if st.get("state") in ("demo", "failed") else None)
+
+
+@router.post("/otp/resend", dependencies=[Depends(verify_csrf)])
+def otp_resend(request: Request):
+    pending = request.session.get("pending")
+    if not pending or pending.get("step") != "otp":
+        return render(request, "auth/_register_form.html", role="collector", governorates=GOVERNORATES,
+                      data={}, error=_err(request, AuthError("err_session")))
+    if pending.get("sends", 0) >= sms.MAX_SENDS_PER_SIGNUP:
+        return _otp_screen(request, pending, "Wsolt lel 7add: 3awed el inscription ba3d chwaya.")
+    if time.time() - pending.get("sent_at", 0) < sms.RESEND_AFTER_SECONDS:
+        return _otp_screen(request, pending)
+    return _send_code(request, pending)
 
 
 @router.post("/otp/verify", dependencies=[Depends(verify_csrf)])
@@ -124,7 +165,7 @@ async def otp_verify(request: Request):
                       data={}, error=_err(request, AuthError("err_session")))
     code = "".join(ch for ch in form.get("otp", "") if ch.isdigit())
     if not verify_secret(code, pending.get("otp_hash")):
-        return render(request, "auth/_otp.html", phone=pending["phone"], error=_err(request, AuthError("err_otp")))
+        return _otp_screen(request, pending, _err(request, AuthError("err_otp")))
     pending["step"] = "pin"
     pending.pop("otp_hash", None)
     request.session["pending"] = pending

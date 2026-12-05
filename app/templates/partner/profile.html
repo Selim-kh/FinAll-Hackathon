@@ -40,7 +40,7 @@
       <b>Avances / crédits</b>
       <table class="w-full text-sm mt-3">
         <thead class="text-left text-muted"><tr class="border-b border-line"><th class="py-2">Date</th><th>Montant</th><th>Frais</th><th>Reste</th><th>Statut</th></tr></thead>
-        <tbody>{% for a in advances %}<tr class="border-b border-line/60"><td class="py-2">{{ a.created_at.strftime('%d/%m/%Y') }}</td><td>{{ a.amount_millimes|dt }}</td><td>{{ a.fee_millimes|dt }}</td><td>{{ a.remaining_millimes|dt }}</td><td><span class="chip {{ {'repaid':'bg-brand-100 text-brand','late':'bg-danger/10 text-danger'}.get(a.status,'bg-gold/30') }}">{{ a.status }}</span></td></tr>
+        <tbody>{% for a in advances %}<tr class="border-b border-line/60"><td class="py-2">{{ a.created_at.strftime('%d/%m/%Y') }}</td><td>{{ a.amount_millimes|dt }}</td><td>{{ a.fee_millimes|dt }}</td><td>{{ a.remaining_millimes|dt }}</td><td><span class="chip {{ {'repaid':'bg-brand-100 text-brand','late':'bg-danger/10 text-danger'}.get(a.status,'bg-gold/30') }}">{{ {'repaid':'remboursée','late':'en retard','active':'en cours'}.get(a.status, a.status) }}</span></td></tr>
         {% else %}<tr><td colspan="5" class="py-4 text-muted">Aucune avance — engagement « inconnu » (pas pénalisant).</td></tr>{% endfor %}</tbody>
       </table>
     </div>

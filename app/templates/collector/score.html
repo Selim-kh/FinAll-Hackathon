@@ -1,5 +1,6 @@
 {% extends "base_app.html" %}
 {% block title %}Score — Raskl{% endblock %}
+{% block head %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>{% endblock %}
 {% block content %}
 <div class="grid xl:grid-cols-3 gap-5">
   <section class="card p-6 text-center">
@@ -33,6 +34,52 @@
     </div>
   </section>
 
+  {% set pf = res.profile %}
+  <section class="xl:col-span-3 card p-6 bg-gradient-to-br from-white to-brand-50">
+    <h2 class="font-bold text-lg flex items-center gap-2">{{ icon('help','w-5 h-5 text-brand') }} Kifech n7sbou score mte3ek — enti bel dhat</h2>
+    <p class="mt-1 text-sm text-muted">Mouch nafs el mistra lel kol: barbech yekhdem kol nhar w étudiant yjib mara fel chhar ma yet9assouch kif kif. N7sbou 3la 7sab <b>profil</b> mte3ek w <b>hadfek</b> (elli khtarthom fel inscription).</p>
+    <div class="mt-4 grid lg:grid-cols-3 gap-4 text-sm">
+      <div class="rounded-2xl bg-white border border-line p-4">
+        <div class="text-xs text-muted">Profil</div><b class="text-base">{{ pf.label }}</b>
+        <p class="mt-1 text-muted">{{ pf.why }}</p>
+        <p class="mt-2 text-muted">Dakhel de référence: <b class="text-ink">{{ pf.bench // 1000 }} DT/chhar</b> (100 % fel « niveau de revenu »).</p>
+      </div>
+      <div class="rounded-2xl bg-white border border-line p-4">
+        <div class="text-xs text-muted mb-2">Wazn kol axe (/100)</div>
+        {% for k, lbl in [('activity','Nachat'),('wallet','Wallet'),('reliability','Fiabilité'),('commitments','Engagements')] %}
+        <div class="flex items-center gap-2 py-0.5"><span class="w-24">{{ lbl }}</span><div class="flex-1 h-2 rounded-full bg-brand-100"><div class="h-full rounded-full bg-brand-600" style="width: {{ pf.w[k] * 2.5 }}%"></div></div><b class="w-6 text-right">{{ pf.w[k] }}</b></div>
+        {% endfor %}
+      </div>
+      <div class="rounded-2xl bg-white border border-line p-4">
+        <div class="text-xs text-muted">Hadfek</div><b class="text-base">{{ GOALS.get(user.main_goal, ('—',))[0] }}</b>
+        <p class="mt-1 text-muted">{{ pf.wallet_why }}</p>
+        {% if res.shrink < 1 %}<p class="mt-2 text-xs rounded-lg bg-gold/15 p-2">Data mazelet 9lila ({{ (res.confidence * 100)|int }} % mel wazn ma3rouf): el score y9arreb men 50 ({{ res.raw }} → {{ res.total }}). Ki testa3mel el wallet w tzid tbi3, yousel lel 7a9i9i.</p>{% endif %}
+        <p class="mt-2 text-xs text-muted">{{ icon('shield','w-3 h-3 inline') }} Ma ydkhlouch: no9at, kilos, parrainage, ta9yimat, âge, jens. Ma famech data = « inconnu », mouch négatif.</p>
+      </div>
+    </div>
+  </section>
+
+  {% set AX = {'activity': 'Nachat', 'wallet': 'Wallet', 'reliability': 'Fiabilité', 'commitments': 'Engagements'} %}
+  <section class="xl:col-span-2 card p-6">
+    <h2 class="font-bold text-lg">Kifech score mte3ek tbna</h2>
+    <p class="text-sm text-muted">Kol point = el score ba3d 7aja sarret (bi3a, factoura, tawfir, retrait...). Mouch inventé: na3awdou n7esbouh b les données mte3 dika el wa9t.</p>
+    <div class="mt-4 h-56"><canvas id="sh"></canvas></div>
+  </section>
+  <section class="card p-6">
+    <h2 class="font-bold text-lg">Chnowa baddel</h2>
+    <div class="mt-3 divide-y divide-line text-sm max-h-72 overflow-y-auto pr-1">
+      {% for h in hist|reverse if h.delta is none or h.delta %}
+      <div class="py-2.5">
+        <div class="flex items-center gap-2"><b class="w-12 {{ 'text-brand-600' if (h.delta or 0) > 0 else ('text-danger' if (h.delta or 0) < 0 else 'text-muted') }}">{{ ('+' if h.delta > 0 else '') ~ h.delta if h.delta is not none else 'Bdéya' }}</b>
+          <span class="flex-1">{{ h.reason or '—' }}</span><span class="text-xs text-muted">{{ h.at.strftime('%d/%m') }}</span></div>
+        {% if h.moved %}<div class="ml-14 text-xs text-muted">{% for k, dv in h.moved %}{{ AX.get(k, k) }} {{ '+' if dv > 0 }}{{ dv }}{{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}
+        {% for k in h.new %}<div class="ml-14 text-xs text-brand">Axe jdid y7seb: {{ AX.get(k, k) }} · confiance {{ (h.confidence * 100)|int }} %</div>{% endfor %}
+      </div>
+      {% else %}<p class="py-6 text-center text-muted">Mazel ma famma 7atta tabdil.</p>{% endfor %}
+    </div>
+    {% if my_rating.n %}<div class="mt-4 rounded-xl bg-gold/10 p-3 text-sm">{{ icon('star','w-4 h-4 inline text-gold') }} Les points y9aymouk <b>{{ my_rating.avg }}/5</b> ({{ my_rating.n }}){% for tg, n in my_rating.tags %} · {{ tg }}{% endfor %}<div class="text-xs text-muted mt-1">Ybenn lel points, ma ydakhelch fel score.</div></div>{% endif %}
+  </section>
+
   <section class="xl:col-span-3 card p-6">
     <h2 class="font-bold text-lg">Parcours d'inclusion</h2>
     <div class="mt-5 grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -50,4 +97,14 @@
     <p class="mt-4 text-xs text-muted">Seuils illustratifs, à valider avec les partenaires. {{ res.active_months }} chhour actifs.</p>
   </section>
 </div>
+<script>
+(function () {
+  const H = {{ hist|map(attribute='total')|list|tojson }}, R = {{ hist|map(attribute='reason')|list|tojson }},
+        L = {{ hist|map(attribute='at')|map('string')|list|tojson }}.map(s => s.slice(8, 10) + '/' + s.slice(5, 7));
+  new Chart(document.getElementById('sh'), {type: 'line', data: {labels: L,
+    datasets: [{data: H, borderColor: '#0F6B3A', backgroundColor: 'rgba(15,107,58,.12)', fill: true, tension: .3, pointRadius: 3}]},
+    options: {maintainAspectRatio: false, plugins: {legend: {display: false}, tooltip: {callbacks: {afterLabel: c => R[c.dataIndex] || ''}}},
+      scales: {y: {min: 0, max: 100}, x: {grid: {display: false}}}}});
+})();
+</script>
 {% endblock %}

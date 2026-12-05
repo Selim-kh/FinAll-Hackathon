@@ -4,7 +4,7 @@ All side effects of a confirmed sale happen in ONE DB transaction: wallet credit
 advance repayment, points (pending if medium risk), eco ledger, referral bonus, score snapshot, audit.
 """
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -13,12 +13,13 @@ from app.models import (Advance, Card, CollectionPoint, EcoLedger, InsuranceCont
                         PointsLedger, Referral, Sale, SaleItem, SaleParticipant, User)
 from app.services import audit, fraud, scoring
 from app.services.accounts import find_by_identifier
-from app.services.wallet import get_wallet, post
+from app.services.wallet import WalletError, get_wallet, money, post
 
 SALE_POINTS = 10                # reward points per confirmed sale (illustrative)
 INSURANCE_MILLIMES_PER_KG = 5   # micro-insurance per kg (opt-in)
 BONUS = {"individual": (50, 20), "duo_new": (70, 40), "duo_members": (10, 10)}  # (sponsor/member, newcomer)
 POINT_ONBOARD = 30
+LOYALTY_BONUS = 15  # point owner: a collector came back a 3rd time within 30 days (once a month per collector)
 
 
 class SaleError(Exception):
@@ -100,8 +101,8 @@ def remove_item(db: Session, sale: Sale, item_id: int) -> None:
 
 def submit(db: Session, sale: Sale, payment_method: str = "wallet") -> None:
     _editable(sale)
-    if payment_method not in ("cash", "wallet"):
-        raise SaleError("A5tar cash walla wallet.")
+    if payment_method not in ("cash", "wallet", "later"):
+        raise SaleError("A5tar cash, wallet walla nkhalles ba3d.")
     sale.payment_method = payment_method
     if not sale.participants:
         raise SaleError("Zid el barbech (code carte walla telifoun).")
@@ -148,12 +149,36 @@ def finalize(db: Session, sale: Sale) -> None:
     _apply_confirmed(db, sale)
 
 
+def _point_pays(db: Session, sale: Sale, point: CollectionPoint, now: datetime) -> None:
+    """Wallet payment = real transfer: the point's wallet pays the collectors (never money from nowhere)."""
+    owner = db.get(User, point.owner_user_id)
+    pw = get_wallet(db, owner)
+    if pw.balance_millimes < sale.total_millimes:
+        raise SaleError(f"Rasid wallet el point ma ykaffich ({money(pw.balance_millimes)} DT /"
+                        f" {money(sale.total_millimes)} DT). Khallas cash, walla « nkhalles ba3d », walla recharge.")
+    try:
+        post(db, pw, "sale_payout", -sale.total_millimes, f"Khlast bi3a #{sale.id}", "sale", sale.id, when=now,
+             cap=False)
+    except WalletError as exc:
+        raise SaleError(str(exc)) from None
+
+
+def unlock_welcome(db: Session, user_id: int) -> None:
+    for p in db.scalars(select(PointsLedger).where(PointsLedger.user_id == user_id, PointsLedger.reason == "welcome",
+                                                   PointsLedger.status == "locked")):
+        p.status = "granted"
+
+
 def _apply_confirmed(db: Session, sale: Sale) -> None:
     now = datetime.now()
+    point = db.get(CollectionPoint, sale.point_id)
+    if sale.payment_method == "wallet":
+        _point_pays(db, sale, point, now)
     sale.status = "confirmed"
     sale.confirmed_at = now
-    sale.paid = True
-    point = db.get(CollectionPoint, sale.point_id)
+    sale.paid = sale.payment_method != "later"
+    sale.paid_at = now if sale.paid else None
+    unlock_welcome(db, point.owner_user_id)
     mats = {m.id: m for m in materials(db)}
     points_status = "pending" if sale.risk_level == "medium" else "granted"
     newcomers = {p.collector_id: _first_confirmed_sale(db, p.collector_id, sale.id) for p in sale.participants}
@@ -167,6 +192,7 @@ def _apply_confirmed(db: Session, sale: Sale) -> None:
         label = f"Bi3 {mats[main.material_id].name_darija.lower()} – {point.name}"
         if len(sale.participants) == 2:
             label += " (duo)"
+        unlock_welcome(db, user.id)
         if sale.payment_method == "wallet":
             w = get_wallet(db, user)
             post(db, w, "sale_credit", amount, label, "sale", sale.id, when=now)
@@ -193,10 +219,33 @@ def _apply_confirmed(db: Session, sale: Sale) -> None:
                                  month=now.strftime("%Y-%m"), sale_id=sale.id))
 
     _referral_bonus(db, sale, newcomers, points_status)
+    _loyalty_bonus(db, sale)
     for p in sale.participants:
-        scoring.snapshot(db, db.get(User, p.collector_id))
+        scoring.record(db, db.get(User, p.collector_id), f"Bi3a #{sale.id} m2akda ({sale.total_millimes / 1000:.2f} DT)")
     audit.log(db, "sale_paid", target_type="sale", target_id=sale.id, method=sale.payment_method,
               total=sale.total_millimes)
+
+
+def _loyalty_bonus(db: Session, sale: Sale) -> None:
+    """« Parrainage de fidélité »: a point that makes collectors come back earns points, like a referral.
+    3rd confirmed sale of the same collector at the same point within 30 days -> +15 for the point,
+    at most once per collector and per 30 days. Never on a sale under review."""
+    if sale.risk_level == "high":
+        return
+    now = datetime.now()
+    owner = db.get(CollectionPoint, sale.point_id).owner_user_id
+    db.flush()
+    for p in sale.participants:
+        n = db.scalar(select(func.count(Sale.id)).join(SaleParticipant).where(
+            SaleParticipant.collector_id == p.collector_id, Sale.point_id == sale.point_id,
+            Sale.status == "confirmed", Sale.confirmed_at >= now - timedelta(days=30))) or 0
+        if n < 3:
+            continue
+        recent = db.scalar(select(func.count(PointsLedger.id)).where(
+            PointsLedger.user_id == owner, PointsLedger.reason == "loyalty", PointsLedger.ref_id == p.collector_id,
+            PointsLedger.created_at >= now - timedelta(days=30)))
+        if not recent:
+            db.add(PointsLedger(user_id=owner, amount=LOYALTY_BONUS, reason="loyalty", ref_id=p.collector_id))
 
 
 def _referral_bonus(db: Session, sale: Sale, newcomers: dict[int, bool], status: str) -> None:
@@ -254,3 +303,113 @@ def review(db: Session, sale: Sale, admin: User, decision: str, note: str = "") 
         alert.status = "validated" if decision == "validate" else "rejected"
         alert.reviewed_by, alert.reviewed_at, alert.note = admin.id, datetime.now(), note or None
     audit.log(db, f"fraud_{decision}", actor_id=admin.id, target_type="sale", target_id=sale.id, note=note)
+
+
+# ------------------------------------------------------------------ pay later
+
+def settle(db: Session, sale: Sale, method: str) -> None:
+    """The point pays a sale it accepted with « nkhalles ba3d » (debt shown to the collector until then)."""
+    if sale.status != "confirmed" or sale.paid:
+        raise SaleError("El bi3a hedhi deja mkhalsa walla mouch m2akda.")
+    if method not in ("wallet", "cash"):
+        raise SaleError("A5tar wallet walla cash.")
+    now = datetime.now()
+    point = db.get(CollectionPoint, sale.point_id)
+    sale.payment_method = method
+    if method == "wallet":
+        _point_pays(db, sale, point, now)
+        for p in sale.participants:
+            amount = round(sale.total_millimes * p.share_pct / 100)
+            post(db, get_wallet(db, db.get(User, p.collector_id)), "sale_credit", amount,
+                 f"Khlas bi3a #{sale.id} – {point.name}", "sale", sale.id, when=now)
+    sale.paid, sale.paid_at = True, now
+    audit.log(db, "sale_settled", target_type="sale", target_id=sale.id, method=method, total=sale.total_millimes)
+
+
+def unpaid_debt(db: Session, point_id: int) -> tuple[int, int]:
+    """(number, millimes) of confirmed sales the point still owes."""
+    rows = db.scalars(select(Sale).where(Sale.point_id == point_id, Sale.status == "confirmed",
+                                         Sale.paid.is_(False))).all()
+    return len(rows), sum(r.total_millimes for r in rows)
+
+
+# ------------------------------------------------------------------ sale declared by the collector
+
+def declare(db: Session, collector: User, point: CollectionPoint, lines: list[dict], note: str = "",
+            lat: float | None = None, lng: float | None = None,
+            client_uuid: str | None = None) -> Sale:
+    """lines: [{material_id, kg, photo: (url, phash) | None}]. Nothing is paid here: the point decides."""
+    if not point.verified:
+        raise SaleError("El point hedha mazel mouch vérifié.")
+    if collector.status != "active":
+        raise SaleError("Compte msakker.")
+    lines = [ln for ln in lines if ln.get("kg") and ln["kg"] > 0]
+    if not lines:
+        raise SaleError("Zid 3al a9al matière we7da b wazn-ha.")
+    open_n = db.scalar(select(func.count(Sale.id)).join(SaleParticipant)
+                       .where(SaleParticipant.collector_id == collector.id, Sale.status == "declared")) or 0
+    if open_n >= 3:
+        raise SaleError("3andek deja 3 déclarations testanna. Stanna el point yjawbek.")
+    sale = Sale(client_uuid=client_uuid or str(uuid.uuid4()), point_id=point.id, created_by_user_id=collector.id,
+                channel="phone", status="draft", note=(note or "").strip()[:300] or None, lat=lat, lng=lng)
+    db.add(sale)
+    db.flush()
+    sale.participants.append(SaleParticipant(collector_id=collector.id, share_pct=100))
+    pr = prices(db, point.id)
+    for ln in lines:
+        if ln["kg"] > 5000 or ln["material_id"] not in pr:
+            raise SaleError("Wazn walla matière mouch s7i7a.")
+        g = round(ln["kg"] * 1000)
+        photo = ln.get("photo") or (None, None)
+        sale.items.append(SaleItem(material_id=ln["material_id"], weight_g=g, declared_weight_g=g,
+                                   price_per_kg_millimes=pr[ln["material_id"]],
+                                   amount_millimes=round(ln["kg"] * pr[ln["material_id"]]),
+                                   photo_path=photo[0], photo_hash=photo[1]))
+    sale.total_millimes = sum(i.amount_millimes for i in sale.items)
+    from app.services import images
+    for it in sale.items:
+        images.tag_item(it)
+    db.flush()
+    sale.risk_score, sale.risk_level, sale.risk_reasons = fraud.assess(db, sale)
+    sale.status = "declared"
+    audit.log(db, "sale_declared", actor_id=collector.id, target_type="sale", target_id=sale.id,
+              point=point.id, risk=sale.risk_level)
+    return sale
+
+
+def accept_declared(db: Session, sale: Sale, agent: User, weights_kg: dict[int, float], method: str) -> None:
+    """The agent weighs for real (his weight wins) and chooses how to pay. Then the collector confirms by PIN."""
+    if sale.status != "declared":
+        raise SaleError("El déclaration hedhi deja t3aljet.")
+    if method not in ("wallet", "cash", "later"):
+        raise SaleError("A5tar kifech tkhalles.")
+    for it in sale.items:
+        kg = weights_kg.get(it.id)
+        if kg is None or kg < 0 or kg > 5000:
+            raise SaleError("Ekteb el wazn el 7a9i9i l kol matière.")
+        it.weight_g = round(kg * 1000)
+        it.amount_millimes = round(kg * it.price_per_kg_millimes)
+    sale.items[:] = [i for i in sale.items if i.weight_g > 0]
+    if not sale.items:
+        raise SaleError("Wazn 0: refusi el déclaration bel a7sen.")
+    sale.total_millimes = sum(i.amount_millimes for i in sale.items)
+    if method == "wallet":
+        pw = get_wallet(db, agent)
+        if pw.balance_millimes < sale.total_millimes:
+            raise SaleError(f"Rasid wallet el point ({money(pw.balance_millimes)} DT) ma ykaffich l"
+                            f" {money(sale.total_millimes)} DT: khallas cash walla « ba3d ».")
+    sale.payment_method = method
+    db.flush()
+    sale.risk_score, sale.risk_level, sale.risk_reasons = fraud.assess(db, sale)
+    sale.status = "pending_confirmation"
+    audit.log(db, "declaration_accepted", actor_id=agent.id, target_type="sale", target_id=sale.id, method=method)
+
+
+def refuse_declared(db: Session, sale: Sale, agent: User, reason: str) -> None:
+    if sale.status != "declared":
+        raise SaleError("El déclaration hedhi deja t3aljet.")
+    if len((reason or "").strip()) < 3:
+        raise SaleError("Ekteb sbab el refus.")
+    sale.status = "refused"
+    sale.point_note = reason.strip()[:300]
+    audit.log(db, "declaration_refused", actor_id=agent.id, target_type="sale", target_id=sale.id)

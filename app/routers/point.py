@@ -1,29 +1,28 @@
 import csv
 import io
 from datetime import date, datetime
-from pathlib import Path
-from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse, Response, StreamingResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import require_role, verify_csrf
 from app.i18n import t as tr
-from app.models import Card, CollectionPoint, Material, PointPrice, Referral, Sale, SaleParticipant, User, Wallet
+from app.models import (Card, CollectionPoint, Material, PointPrice, PointsLedger, Referral, Report, Sale,
+                        SaleParticipant, User, Wallet, WalletTransaction)
 from app.security import hash_secret, valid_pin
-from app.services import audit, insights
+from app.services import audit, images, insights, scoring
+from app.services import wallet as wallet_svc
 from app.services import sales as sales_svc
-from app.services.accounts import (GOVERNORATES, AuthError, check_pin, is_adult, new_card_code, new_referral_code,
-                                   normalize_phone)
+from app.services.accounts import (GOVERNORATES, WELCOME_POINTS, AuthError, check_pin, find_by_identifier, is_adult,
+                                   new_card_code, new_referral_code, normalize_phone)
 from app.services.cards import card_payload, qr_data_uri, replace_card
-from app.templating import flash, render
+from app.templating import flash, money_done, render
 
 router = APIRouter(prefix="/p")
 guard = require_role("point")
-UPLOADS = Path(__file__).resolve().parent.parent / "static" / "uploads"
 
 
 def _back(url: str) -> RedirectResponse:
@@ -62,8 +61,29 @@ def dashboard(request: Request, user: User = Depends(guard), db: Session = Depen
     users = {u.id: u for u in db.scalars(select(User).where(User.id.in_(
         [p.collector_id for s in recent for p in s.participants])))}
     flagged = db.scalar(select(func.count(Sale.id)).where(Sale.point_id == point.id, Sale.status == "flagged"))
+    from app.services import ratings
+    loyalty = db.scalar(select(func.coalesce(func.sum(PointsLedger.amount), 0)).where(
+        PointsLedger.user_id == user.id, PointsLedger.reason == "loyalty")) or 0
     return render(request, "point/dashboard.html", user=user, point=point, stats=stats, recent=recent, users=users,
-                  flagged=flagged, nav="home")
+                  flagged=flagged, rp=ratings.pending(db, user), my_rating=ratings.summary(db, user.id),
+                  ps=scoring.point_score(db, point), loyalty=loyalty, nav="home")
+
+
+@router.post("/rate/{sale_id}", dependencies=[Depends(verify_csrf)])
+async def rate(sale_id: int, request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
+    from app.services import ratings
+    form = await request.form()
+    try:
+        stars = 0 if form.get("skip") else int(form.get("stars") or 0)
+        if not form.get("skip") and not 1 <= stars <= 5:
+            raise ratings.RatingError("A5tar bin 1 w 5 étoiles")
+        ratings.rate(db, user, sale_id, stars, "" if form.get("skip") else form.get("comment", ""))
+    except (ValueError, ratings.RatingError) as exc:
+        flash(request, str(exc), "err")
+        return _back("/p")
+    db.commit()
+    flash(request, "Ya3tik essa7a, el ta9yim tsajjel." if stars else "Ok, ba3d.")
+    return _back("/p")
 
 
 # ------------------------------------------------------------------ POS: new sale
@@ -97,6 +117,23 @@ def sale_view(sale_id: int, request: Request, user: User = Depends(guard), db: S
                   people=people, mat_by_id={m.id: m for m in mats}, nav="sale")
 
 
+@router.post("/sale/{sale_id}/settle", dependencies=[Depends(verify_csrf)])
+async def sale_settle(sale_id: int, request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
+    point = _point(db, user)
+    sale = _sale(db, point, sale_id)
+    form = await request.form()
+    try:
+        sales_svc.settle(db, sale, form.get("method", ""))
+        for p in sale.participants:
+            scoring.record(db, db.get(User, p.collector_id), f"Bi3a #{sale.id} tkhalset")
+        db.commit()
+        flash(request, f"Bi3a #{sale.id} tkhalset ({form.get('method')}).")
+    except sales_svc.SaleError as exc:
+        db.rollback()
+        flash(request, str(exc), "err")
+    return _back(request.headers.get("referer") or "/p/history")
+
+
 @router.post("/sale/{sale_id}/{action}", dependencies=[Depends(verify_csrf)])
 async def sale_action(sale_id: int, action: str, request: Request, user: User = Depends(guard),
                       db: Session = Depends(get_db)):
@@ -111,17 +148,10 @@ async def sale_action(sale_id: int, action: str, request: Request, user: User = 
             sales_svc.remove_participant(db, sale, int(form.get("collector_id", 0)))
         elif action == "item":
             kg = float(str(form.get("kg", "0")).replace(",", "."))
-            photo = form.get("photo")
-            path = None
-            if photo is not None and getattr(photo, "filename", ""):
-                data = await photo.read()
-                if data and len(data) < 6_000_000 and (photo.content_type or "").startswith("image/"):
-                    UPLOADS.mkdir(parents=True, exist_ok=True)
-                    ext = {"image/png": ".png", "image/webp": ".webp"}.get(photo.content_type, ".jpg")
-                    name = f"{uuid4().hex}{ext}"
-                    (UPLOADS / name).write_bytes(data)
-                    path = f"/static/uploads/{name}"
-            sales_svc.add_item(db, sale, int(form.get("material_id", 0)), kg, path)
+            saved = await images.save_upload(form.get("photo"))
+            item = sales_svc.add_item(db, sale, int(form.get("material_id", 0)), kg, saved[0] if saved else None)
+            item.photo_hash = saved[1] if saved else None
+            images.tag_item(item)
         elif action == "remove-item":
             sales_svc.remove_item(db, sale, int(form.get("item_id", 0)))
         elif action == "submit":
@@ -147,9 +177,10 @@ async def sale_action(sale_id: int, action: str, request: Request, user: User = 
                 flash(request, "Ticket tbattel.")
                 return _back("/p")
         db.commit()
-    except (sales_svc.SaleError, ValueError) as exc:
+    except (sales_svc.SaleError, images.PhotoError, ValueError) as exc:
         db.rollback()
-        flash(request, str(exc) if isinstance(exc, sales_svc.SaleError) else "Valeur mouch s7i7a.", "err")
+        flash(request, str(exc) if isinstance(exc, (sales_svc.SaleError, images.PhotoError)) else "Valeur mouch s7i7a.",
+              "err")
     return _back(f"/p/sale/{sale.id}")
 
 
@@ -255,6 +286,7 @@ async def collector_create(request: Request, user: User = Depends(guard), db: Se
     db.add(Wallet(user_id=c.id))
     card = Card(code=new_card_code(db), user_id=c.id, issued_by_point_id=point.id)
     db.add(card)
+    db.add(PointsLedger(user_id=c.id, amount=WELCOME_POINTS, reason="welcome", status="locked"))
     if sponsor:
         db.add(Referral(sponsor_id=sponsor.id, newcomer_id=c.id, type="individual"))
     audit.log(db, "collector_registered_by_point", actor_id=user.id, target_type="user", target_id=c.id)
@@ -300,24 +332,33 @@ def prices_page(request: Request, user: User = Depends(guard), db: Session = Dep
     point = _point(db, user)
     rows = db.execute(select(PointPrice, Material).join(Material).where(PointPrice.point_id == point.id)
                       .order_by(Material.id)).all()
-    return render(request, "point/prices.html", user=user, point=point, rows=rows, nav="prices")
+    # what the other points pay: a point sets its own price, the market tells it if collectors will come
+    market = {m: (lo, avg, hi) for m, lo, avg, hi in db.execute(
+        select(PointPrice.material_id, func.min(PointPrice.price_millimes_per_kg),
+               func.avg(PointPrice.price_millimes_per_kg), func.max(PointPrice.price_millimes_per_kg))
+        .where(PointPrice.point_id != point.id).group_by(PointPrice.material_id))}
+    return render(request, "point/prices.html", user=user, point=point, rows=rows, market=market, nav="prices")
 
 
 @router.post("/prices", dependencies=[Depends(verify_csrf)])
 async def prices_save(request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
     point = _point(db, user)
     form = await request.form()
+    bad = []
     for pp in db.scalars(select(PointPrice).where(PointPrice.point_id == point.id)):
         raw = form.get(f"price_{pp.material_id}")
         try:
             val = round(float(str(raw).replace(",", ".")) * 1000)
         except (TypeError, ValueError):
+            bad.append(pp.material_id)
             continue
-        if 0 < val <= 20_000 and val != pp.price_millimes_per_kg:
+        if not 0 < val <= 20_000:
+            bad.append(pp.material_id)
+        elif val != pp.price_millimes_per_kg:
             pp.price_millimes_per_kg, pp.updated_at = val, datetime.now()
     audit.log(db, "prices_updated", actor_id=user.id, target_type="point", target_id=point.id)
     db.commit()
-    flash(request, "Tarifet tsajjlou.")
+    flash(request, "Tarifet tsajjlou." + (f" {len(bad)} ghalta (bin 0,001 w 20 DT/kg) — ma tbaddlouch." if bad else ""))
     return _back("/p/prices")
 
 
@@ -325,7 +366,9 @@ async def prices_save(request: Request, user: User = Depends(guard), db: Session
 
 def _history(db: Session, point: CollectionPoint, status: str = ""):
     stmt = select(Sale).where(Sale.point_id == point.id, Sale.status != "draft")
-    if status:
+    if status == "unpaid":
+        stmt = stmt.where(Sale.status == "confirmed", Sale.paid.is_(False))
+    elif status:
         stmt = stmt.where(Sale.status == status)
     return db.scalars(stmt.order_by(Sale.created_at.desc()).limit(300)).all()
 
@@ -357,3 +400,150 @@ def history_csv(user: User = Depends(guard), db: Session = Depends(get_db)):
                     s.payment_method or "", s.risk_level or ""])
     return StreamingResponse(iter(["﻿" + buf.getvalue()]), media_type="text/csv",
                              headers={"Content-Disposition": f"attachment; filename=raskl-{point.id}-ventes.csv"})
+
+
+# ------------------------------------------------------------------ inbox: sales declared by collectors
+
+REPORT_REASONS = {"fake_photo": "Taswira mzayfa", "no_material": "El matière mouch mawjouda",
+                  "wrong_weight": "Wazn mbalagh fih", "behaviour": "Mou3amla khayba", "other": "7aja okhra"}
+
+
+@router.get("/inbox/ping")
+def inbox_ping(user: User = Depends(guard), db: Session = Depends(get_db)):
+    """Polled every 5 s by the point screens: how many declarations wait, and who sent the latest one."""
+    point = _point(db, user)
+    rows = db.scalars(select(Sale).where(Sale.point_id == point.id, Sale.status == "declared")
+                      .order_by(Sale.created_at.desc())).all()
+    last = None
+    if rows:
+        s = rows[0]
+        who = db.get(User, s.participants[0].collector_id) if s.participants else None
+        kg = sum(i.weight_g for i in s.items) / 1000
+        last = f"{who.full_name if who else '?'} · {kg:.1f} kg · ~{s.total_millimes / 1000:.2f} DT"
+    return JSONResponse({"count": len(rows), "last": last})
+
+
+@router.get("/inbox")
+def inbox(request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
+    point = _point(db, user)
+    rows = db.scalars(select(Sale).where(Sale.point_id == point.id, Sale.status == "declared")
+                      .order_by(Sale.created_at)).all()
+    people = {u.id: u for u in db.scalars(select(User).where(User.id.in_(
+        [p.collector_id for s in rows for p in s.participants])))}
+    mats = {m.id: m for m in sales_svc.materials(db)}
+    from app.services import ratings
+    return render(request, "point/inbox.html", user=user, point=point, rows=rows, people=people, mats=mats,
+                  stars=ratings.summaries(db, people),
+                  balance=wallet_svc.get_wallet(db, user).balance_millimes, reasons=REPORT_REASONS, nav="inbox")
+
+
+@router.post("/inbox/{sale_id}/{action}", dependencies=[Depends(verify_csrf)])
+async def inbox_action(sale_id: int, action: str, request: Request, user: User = Depends(guard),
+                       db: Session = Depends(get_db)):
+    point = _point(db, user)
+    sale = _sale(db, point, sale_id)
+    form = await request.form()
+    try:
+        if action == "accept":
+            weights = {}
+            for it in sale.items:
+                raw = str(form.get(f"kg_{it.id}", "")).replace(",", ".").strip()
+                weights[it.id] = float(raw) if raw else -1
+            sales_svc.accept_declared(db, sale, user, weights, form.get("payment_method", ""))
+            db.commit()
+            flash(request, "Mriguel. Tawa el barbech yakked bel PIN (3la telifounou walla 3la écran hedha).")
+            return _back(f"/p/sale/{sale.id}")
+        if action in ("refuse", "report"):
+            reason = form.get("reason", "")
+            label = REPORT_REASONS.get(reason, form.get("message") or "")
+            sales_svc.refuse_declared(db, sale, user, form.get("message") or label)
+            if action == "report":
+                if reason not in REPORT_REASONS:
+                    raise sales_svc.SaleError("A5tar sbab el signalement.")
+                db.add(Report(reporter_id=user.id, target_id=sale.participants[0].collector_id, sale_id=sale.id,
+                              reason=reason, message=(form.get("message") or "").strip()[:400] or None))
+                audit.log(db, "report_created", actor_id=user.id, target_type="sale", target_id=sale.id, reason=reason)
+            db.commit()
+            flash(request, "Déclaration refusée" + (" w signalement tba3eth lel admin." if action == "report" else "."))
+            return _back("/p/inbox")
+    except (sales_svc.SaleError, ValueError) as exc:
+        db.rollback()
+        flash(request, str(exc) if isinstance(exc, sales_svc.SaleError) else "Wazn mouch s7i7.", "err")
+    return _back("/p/inbox")
+
+
+
+
+# ------------------------------------------------------------------ point wallet = cash-in / cash-out agent
+
+@router.get("/wallet")
+def wallet_page(request: Request, tab: str = "cashin", user: User = Depends(guard), db: Session = Depends(get_db)):
+    point = _point(db, user)
+    w = wallet_svc.get_wallet(db, user)
+    txs = db.scalars(select(WalletTransaction).where(WalletTransaction.wallet_id == w.id)
+                     .order_by(WalletTransaction.created_at.desc(), WalletTransaction.id.desc()).limit(40)).all()
+    debt = sales_svc.unpaid_debt(db, point.id)
+    db.commit()
+    return render(request, "point/wallet.html", user=user, point=point, wallet=w, txs=txs, tab=tab, debt=debt,
+                  balance=w.balance_millimes,
+                  nav="wallet")
+
+
+@router.post("/wallet/{action}", dependencies=[Depends(verify_csrf)])
+async def wallet_action(action: str, request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
+    point = _point(db, user)
+    form = await request.form()
+    back = f"/p/wallet?tab={action}"
+    pw = wallet_svc.get_wallet(db, user)
+    before = pw.balance_millimes
+    try:
+        amount = wallet_svc.parse_amount(form.get("amount", ""))
+        if action == "recharge":
+            wallet_svc.point_recharge(db, user, amount)
+            msg = f"Wallet el point tzad {amount / 1000:.2f} DT (simulé)."
+        elif action in ("cashin", "cashout"):
+            if (r := _verified(request, point)):
+                return r
+            collector = find_by_identifier(db, form.get("identifier", ""))
+            if not collector or collector.role != "collector":
+                raise wallet_svc.WalletError("Ma l9inech el barbech (carte walla telifoun).")
+            try:
+                check_pin(db, collector, form.get("pin", ""))
+            except AuthError as exc:
+                db.commit()  # keep the failed-PIN counter
+                flash(request, f"{collector.first_name}: {tr(exc.key, 'darija', **exc.kw)}", "err")
+                return _back(back)
+            if action == "cashin":
+                wallet_svc.cash_in(db, user, collector, amount)
+                msg = f"Dépôt: {collector.first_name} 3tak {amount / 1000:.2f} DT cash"
+                lines = [(f"L wallet {collector.first_name}", -amount)]
+            else:
+                wallet_svc.cash_out(db, user, collector, amount)
+                msg = f"Retrait: a3ti {collector.first_name} {amount / 1000:.2f} DT cash"
+                lines = [(f"Men wallet {collector.first_name}", amount)]
+        else:
+            return _back("/p/wallet")
+        if action == "recharge":
+            lines = [("Recharge (simulée)", amount)]
+        else:
+            scoring.record(db, collector, f"{'Dépôt' if action == 'cashin' else 'Retrait'} cash {amount / 1000:.2f} DT")
+        db.commit()
+        money_done(request, msg, before, pw.balance_millimes, lines)
+    except wallet_svc.WalletError as exc:
+        db.rollback()
+        flash(request, str(exc), "err")
+    return _back(back)
+
+
+# ------------------------------------------------------------------ the agent's own card
+
+@router.get("/card")
+def my_card(request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
+    point = _point(db, user)
+    card = db.scalar(select(Card).where(Card.user_id == user.id, Card.active.is_(True)))
+    if not card:  # older accounts: issue the agent card now
+        card = Card(code=new_card_code(db, "P"), user_id=user.id, issued_by_point_id=point.id)
+        db.add(card)
+        db.commit()
+    return render(request, "point/card_print.html", user=user, point=point, card=card, holder=user,
+                  qr=qr_data_uri(card_payload(card.code)), nav="card")

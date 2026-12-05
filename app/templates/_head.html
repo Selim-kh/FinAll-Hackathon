@@ -12,6 +12,6 @@ tailwind.config={theme:{extend:{colors:{
   fontFamily:{sans:['Poppins','system-ui','sans-serif']}}}}
 </script>
 <script src="https://unpkg.com/htmx.org@2.0.3"></script>
-<script src="/static/js/pin.js"></script>
+<script src="/static/js/pin.js?v={{ asset_v('js/pin.js') }}"></script>
 <script defer src="https://unpkg.com/alpinejs@3.14.1/dist/cdn.min.js"></script>
-<link rel="stylesheet" href="/static/css/app.css">
+<link rel="stylesheet" href="/static/css/app.css?v={{ asset_v('css/app.css') }}">

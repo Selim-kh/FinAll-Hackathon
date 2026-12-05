@@ -1,5 +1,5 @@
 {% extends "base_app.html" %}
-{% from "partials/pin_modal.html" import pin_modal with context %}
+{% from "partials/money_modal.html" import money_confirm with context %}
 {% block title %}{{ t('side_wallet') }} — Raskl{% endblock %}
 {% block content %}
 <div class="grid xl:grid-cols-12 gap-5">
@@ -9,7 +9,7 @@
     <div class="absolute right-6 bottom-6 opacity-20">{{ icon('recycle','w-24 h-24',1.2) }}</div>
     <div class="relative flex items-center gap-2 text-white/85">{{ icon('wallet','w-5 h-5') }} Flousi — wallet niveau 1</div>
     <div class="relative mt-3 text-5xl font-extrabold tracking-tight">{{ w.balance_millimes|dt }} <span class="text-2xl">DT</span></div>
-    <div class="relative mt-1 text-sm text-white/80">Mwaffer: <b>{{ w.savings_millimes|dt }} DT</b> · plafond {{ cap|dt }} DT</div>
+    <div class="relative mt-1 text-sm text-white/80">{{ icon('piggy','w-4 h-4 inline') }} F cha9a9ati (msakkra): <b>{{ w.savings_millimes|dt }} DT</b> · plafond {{ cap|dt }} DT</div>
     <div class="relative mt-6 grid grid-cols-2 gap-3">
       <div class="rounded-2xl bg-white/12 bg-white/10 p-3"><div class="text-xs text-white/75">Dkhal had el chhar</div><div class="font-bold text-lg text-lime-brand">+{{ month_in|dt }} DT</div></div>
       <div class="rounded-2xl bg-white/10 p-3"><div class="text-xs text-white/75">Khraj had el chhar</div><div class="font-bold text-lg">−{{ month_out|dt }} DT</div></div>
@@ -18,9 +18,9 @@
   </section>
 
   {# actions #}
-  <section class="xl:col-span-7 card p-5 sm:p-6" x-data="{tab:'{{ tab if tab in ['withdraw','send','bill','topup'] else 'withdraw' }}'}">
-    <div class="grid grid-cols-4 gap-2">
-      {% for k, ic, l, tone in [('withdraw','withdraw','Os7ob','bg-brand-100 text-brand'),('send','send','Ab3ath','bg-[#E6F1FB] text-[#2F6DB5]'),('bill','zap','Factoura','bg-[#FFF4D6] text-[#B98500]'),('topup','phone','Recharge','bg-[#FDE8E8] text-danger')] %}
+  <section class="xl:col-span-7 card p-5 sm:p-6" x-data="{tab:'{{ tab if tab in ['send','bill','topup'] else 'send' }}'}">
+    <div class="grid grid-cols-3 gap-2">
+      {% for k, ic, l, tone in [('send','send','Ab3ath','bg-[#E6F1FB] text-[#2F6DB5]'),('bill','zap','Factoura','bg-[#FFF4D6] text-[#B98500]'),('topup','phone','Recharge','bg-[#FDE8E8] text-danger')] %}
       <button type="button" @click="tab='{{ k }}'" class="rounded-2xl border-2 p-3 flex flex-col items-center gap-2 transition"
               :class="tab==='{{ k }}' ? 'border-brand-600 bg-brand-50' : 'border-line hover:border-brand-600/40'">
         <span class="w-11 h-11 rounded-xl grid place-items-center {{ tone }}">{{ icon(ic,'w-5 h-5') }}</span>
@@ -29,22 +29,14 @@
       {% endfor %}
     </div>
 
-    <form method="post" action="/c/wallet/withdraw" x-show="tab==='withdraw'" class="mt-5 space-y-4">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <label class="label">9addech t7eb tos7ob? (DT)</label>
-      <input name="amount" required inputmode="decimal" class="field text-2xl font-bold" value="{{ amount if tab=='withdraw' }}" placeholder="50">
-      <div class="flex flex-wrap gap-2">{% for v in [10,20,50,100] %}<button type="button" class="chip bg-brand-50 text-brand border border-line py-1.5 px-3 text-sm" @click="$el.closest('form').amount.value={{ v }}">{{ v }} DT</button>{% endfor %}</div>
-      <p class="text-xs text-muted">{{ icon('help','w-3.5 h-3.5 inline') }} Os7ob 3and point de collecte agent walla distributeur partenaire (simulé). Os7ob el kol mouch pénalisé f score.</p>
-      {{ pin_modal('Os7ob ' ~ icon('arrow-right','w-4 h-4')) }}
-    </form>
-
-    <form method="post" action="/c/wallet/send" x-show="tab==='send'" x-cloak class="mt-5 space-y-4">
+    <form method="post" action="/c/wallet/send" x-show="tab==='send'" class="mt-5 space-y-4">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div><label class="label">L chkoun? (telifoun walla code carte)</label>
         <input name="to" required class="field" placeholder="22 000 001 walla B-20001"></div>
       <div><label class="label">9addech? (DT)</label>
         <input name="amount" required inputmode="decimal" class="field text-2xl font-bold" value="{{ amount if tab=='send' }}" placeholder="20"></div>
-      {{ pin_modal('Ab3ath ' ~ icon('send','w-4 h-4')) }}
+      <p class="text-xs text-muted">Frais: 1 % (min 0.100 DT, max 1 DT), tchoufhom 9bal el PIN.</p>
+      {{ money_confirm('Ab3ath ' ~ icon('send','w-4 h-4'), w.balance_millimes, fee='transfer', what='Ab3ath flous', dest='Transfert') }}
     </form>
 
     <form method="post" action="/c/wallet/bill" x-show="tab==='bill'" x-cloak class="mt-5 space-y-4">
@@ -60,7 +52,7 @@
         <div><label class="label">Référence el factoura</label><input name="ref" required class="field" placeholder="0123456789"></div>
         <div><label class="label">Montant (DT)</label><input name="amount" required inputmode="decimal" class="field font-bold" value="{{ amount if tab=='bill' }}" placeholder="36"></div>
       </div>
-      {{ pin_modal('Khalles ' ~ icon('zap','w-4 h-4')) }}
+      {{ money_confirm('Khalles ' ~ icon('zap','w-4 h-4'), w.balance_millimes, what='Khlas factoura', dest='Factoura') }}
     </form>
 
     <form method="post" action="/c/wallet/topup" x-show="tab==='topup'" x-cloak class="mt-5 space-y-4">
@@ -75,20 +67,45 @@
         <div><label class="label">Noumrou</label><input name="phone" class="field" value="{{ user.phone or '' }}" placeholder="22 123 456"></div>
         <div><label class="label">Montant (DT)</label><input name="amount" required inputmode="decimal" class="field font-bold" placeholder="5"></div>
       </div>
-      {{ pin_modal('Recharge ' ~ icon('phone','w-4 h-4')) }}
+      {{ money_confirm('Recharge ' ~ icon('phone','w-4 h-4'), w.balance_millimes, what='Recharge telifoun', dest='Recharge') }}
     </form>
+    <div class="mt-5 rounded-xl bg-brand-50 p-3 text-xs text-muted flex gap-2">{{ icon('withdraw','w-4 h-4 text-brand shrink-0') }}
+      <span><b class="text-ink">T7eb cash?</b> Os7ob 3and ay point de collecte Raskl: el agent ykteb el montant w enti tekteb el PIN mte3ek 3la écran mte3ou. Distributeur partenaire: 9rib (démo).</span></div>
   </section>
 
   {# history #}
   <section class="xl:col-span-12 card p-5 sm:p-6">
-    <div class="flex items-center justify-between"><h2 class="text-lg font-bold">Historique el wallet</h2><span class="text-sm text-muted">{{ txs|length }} ekher 3amaliyet</span></div>
+    {% if owed %}
+    <div id="dyoun" class="mb-5 rounded-2xl bg-gold/15 border border-gold/40 p-4">
+      <b class="flex items-center gap-2">{{ icon('bill','w-5 h-5') }} Flous testanna-hom: {{ (owed|sum(attribute='0.total_millimes'))|dt }} DT</b>
+      <p class="text-xs text-muted">Points 9alou « nkhallsek ba3d ». Ken t3adda barcha wa9t, a3mel signalement men 3amaliyeti.</p>
+      <div class="mt-2 space-y-1 text-sm">{% for s, pname in owed %}
+        <div class="flex justify-between"><span>{{ pname }} · bi3a #{{ s.id }} · {{ s.confirmed_at.strftime('%d/%m/%Y') }} <span class="text-xs text-muted">({{ (now() - s.confirmed_at).days }} j)</span></span><b>{{ s.total_millimes|dt }} DT</b></div>{% endfor %}</div>
+    </div>
+    {% endif %}
+    <div class="flex flex-wrap items-center justify-between gap-2"><h2 class="text-lg font-bold">Historique el wallet</h2>
+      <div class="flex flex-wrap gap-1.5 text-xs">
+        {% for v, l in [('', 'El kol'), ('in', 'Dkhal +'), ('out', 'Khraj −')] %}
+        <a href="?flow={{ v }}&period={{ period }}#hist" class="chip {{ 'bg-brand text-white' if flow == v else 'bg-white border border-line' }}">{{ l }}</a>{% endfor %}
+        <span class="w-2"></span>
+        {% for v, l in [('7', '7 j'), ('30', '30 j'), ('90', '3 chhour'), ('all', 'Kol chay')] %}
+        <a href="?flow={{ flow }}&period={{ v }}#hist" class="chip {{ 'bg-ink text-white' if period == v else 'bg-white border border-line' }}">{{ l }}</a>{% endfor %}
+      </div>
+    </div>
+    <div id="hist" class="mt-3 grid grid-cols-3 gap-2 text-center text-sm">
+      <div class="rounded-xl bg-brand-50 p-2"><b class="block text-brand-600">+{{ p_in|dt }}</b><span class="text-xs text-muted">dkhal</span></div>
+      <div class="rounded-xl bg-[#FDE8E8] p-2"><b class="block text-danger">−{{ p_out|dt }}</b><span class="text-xs text-muted">khraj</span></div>
+      <div class="rounded-xl bg-white border border-line p-2"><b class="block">{{ n_all }}</b><span class="text-xs text-muted">3amaliyet</span></div>
+    </div>
     <div class="mt-3 divide-y divide-line">
       {% for tx in txs %}
       {% set ic = {'sale_credit':'recycle','withdraw':'withdraw','transfer_out':'send','transfer_in':'receive','bill':'zap','topup':'phone','savings_in':'piggy','savings_out':'piggy','insurance':'shield','advance_in':'coins','advance_repay':'coins'}.get(tx.type,'cash') %}
       <div class="flex items-center gap-3 py-3">
         <span class="w-10 h-10 rounded-full grid place-items-center shrink-0 {{ 'bg-brand-100 text-brand-600' if tx.amount_millimes > 0 else 'bg-[#FDE8E8] text-danger' }}">{{ icon(ic,'w-5 h-5') }}</span>
         <div class="flex-1 min-w-0"><div class="font-medium text-sm truncate">{{ tx.label }}</div><div class="text-xs text-muted">{{ tx.created_at.strftime('%d/%m/%Y · %H:%M') }}</div></div>
-        <div class="font-bold text-sm whitespace-nowrap {{ 'text-brand-600' if tx.amount_millimes > 0 else 'text-danger' }}">{{ '+' if tx.amount_millimes > 0 else '−' }}{{ (tx.amount_millimes|abs)|dt }} DT</div>
+        <div class="text-right"><div class="font-bold text-sm whitespace-nowrap {{ 'text-brand-600' if tx.amount_millimes > 0 else 'text-danger' }}">{{ '+' if tx.amount_millimes > 0 else '−' }}{{ (tx.amount_millimes|abs)|dt }} DT</div>
+          {% if tx.id in after %}<div class="text-[11px] text-muted whitespace-nowrap">rasid: {{ after[tx.id]|dt }}</div>{% endif %}</div>
+        <a href="/c/wallet/tx/{{ tx.id }}/receipt.pdf" class="w-9 h-9 rounded-lg border border-line grid place-items-center text-muted hover:text-brand hover:border-brand shrink-0" title="Reçu PDF" aria-label="Reçu PDF">{{ icon('bill','w-4 h-4') }}</a>
       </div>
       {% else %}
       <p class="py-8 text-center text-muted">Ma famma 7atta 3amaliya. Awel bi3a 3and el point de collecte!</p>

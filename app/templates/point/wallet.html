@@ -1,0 +1,73 @@
+{% extends "base_admin.html" %}
+{% from "partials/pin_keypad.html" import keypad with context %}
+{% block title %}Wallet el point — Raskl{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold">Wallet el point</h1>
+<p class="text-muted text-sm">El point = agent: ykhalles el barbecha, y9abbel dépôts cash w y3ti retraits. Flous simulés (démo).</p>
+
+<div class="mt-5 grid lg:grid-cols-[340px_1fr] gap-5">
+  <div class="space-y-4">
+    <div class="rounded-3xl bg-gradient-to-br from-brand to-brand-600 text-white p-6 shadow-xl shadow-brand/20">
+      <div class="text-sm text-white/80">Rasid el wallet</div>
+      <div class="text-4xl font-extrabold mt-1">{{ wallet.balance_millimes|dt }} <span class="text-xl">DT</span></div>
+      <div class="mt-2 text-xs text-white/75">Ykhalles el bi3at « wallet ». Ma ynajjemch ykhalles akther men rasidou.</div>
+    </div>
+    {% if debt[0] %}
+    <a href="/p/history?status=unpaid" class="card p-4 flex items-center gap-3 border-gold/40 bg-gold/10">{{ icon('bill','w-5 h-5 text-[#9A6E00]') }}<span class="text-sm"><b>{{ debt[0] }} bi3a ma tkhalset</b> · {{ debt[1]|dt }} DT. Khalles el barbecha!</span></a>
+    {% endif %}
+    <div class="card p-4 text-xs text-muted space-y-1">
+      <div class="font-semibold text-ink text-sm">Kifech yekhdem?</div>
+      <div>• <b>Dépôt:</b> el barbech y3tik cash → wallet-ou yzid, wallet el point yon9os.</div>
+      <div>• <b>Retrait:</b> wallet el barbech yon9os → ta3tih cash, wallet el point yzid.</div>
+      <div>• El barbech dima yakked bel <b>PIN mte3ou</b> 3la écran hedha. Dépôt ma yet7sebch dakhel f score.</div>
+      <div>• Distributeur automatique: f el démo bark (bientôt).</div>
+    </div>
+  </div>
+
+  <div class="card p-5">
+    <div class="flex gap-1 rounded-xl bg-brand-50 p-1 text-sm font-semibold">
+      {% for k, l, ic in [('cashin','Dépôt barbech','receive'),('cashout','Retrait barbech','withdraw'),('recharge','Recharge point','plus')] %}
+      <a href="/p/wallet?tab={{ k }}" class="flex-1 text-center rounded-lg py-2.5 flex items-center justify-center gap-1.5 {{ 'bg-white shadow text-brand' if tab == k else 'text-muted' }}">{{ icon(ic,'w-4 h-4') }} {{ l }}</a>
+      {% endfor %}
+    </div>
+    {% if tab in ('cashin', 'cashout') %}
+    <form method="post" action="/p/wallet/{{ tab }}" class="mt-5 grid md:grid-cols-2 gap-5" x-data="{a: '', b: {{ balance }}, get m() { return Math.round((parseFloat(String(this.a).replace(',', '.')) || 0) * 1000) }, f(v) { return (v / 1000).toFixed(3).replace('.', ',') + ' DT' } }">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="space-y-4">
+        <div><label class="label">Carte walla telifoun el barbech</label><input id="cid" name="identifier" required class="field font-mono" placeholder="B-10452 walla 22 000 001">
+          <button type="button" class="mt-1 text-xs font-semibold text-brand" onclick="raskQr.open('cid', false)">{{ icon('qr','w-3 h-3 inline') }} Scan QR</button></div>
+        <div><label class="label">Montant (DT)</label><input name="amount" x-model="a" required inputmode="decimal" class="field text-xl font-bold" placeholder="20"></div>
+        <div class="rounded-xl border border-line p-3 text-sm space-y-1" x-show="m > 0" x-cloak>
+          <div class="flex justify-between"><span class="text-muted">Wallet el point tawa</span><b x-text="f(b)"></b></div>
+          <div class="flex justify-between"><span class="text-muted">{{ 'Yemchi l wallet el barbech' if tab == 'cashin' else 'Yji men wallet el barbech' }}</span><b class="{{ 'text-danger' if tab == 'cashin' else 'text-brand-600' }}" x-text="'{{ '−' if tab == 'cashin' else '+' }} ' + f(m)"></b></div>
+          <div class="flex justify-between border-t border-line pt-1"><span class="font-semibold">Ba3d</span><b :class="{{ 'b - m' if tab == 'cashin' else 'b + m' }} < 0 ? 'text-danger' : 'text-brand-600'" x-text="f({{ 'b - m' if tab == 'cashin' else 'b + m' }})"></b></div>
+          {% if tab == 'cashin' %}<div x-show="b - m < 0" class="text-danger text-xs font-semibold">Rasid el point ma ykaffich: a3mel recharge 9bal.</div>{% endif %}
+        </div>
+        <div class="rounded-xl bg-brand-50 p-3 text-sm">{{ 'El barbech y3tik el cash 9bal.' if tab == 'cashin' else '3addi el cash lel barbech ba3d ma yakked.' }}</div>
+      </div>
+      <div>
+        <div class="rounded-xl bg-brand-50 p-2 text-center text-sm mb-3">{{ icon('lock','w-4 h-4 inline') }} <b>A3ti el écran lel barbech</b>: yekteb el PIN</div>
+        {{ keypad(title='PIN el barbech') }}
+        <button x-ref="submit" class="btn btn-green w-full h-12 mt-4">{{ icon('check','w-5 h-5') }} {{ 'Akked el dépôt' if tab == 'cashin' else 'Akked el retrait' }}</button>
+      </div>
+    </form>
+    {% include "point/_qr_modal.html" %}
+    {% else %}
+    <form method="post" action="/p/wallet/recharge" class="mt-5 max-w-sm space-y-4">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div><label class="label">Montant (DT)</label><input name="amount" required inputmode="decimal" class="field text-xl font-bold" placeholder="500"></div>
+      <p class="text-xs text-muted">Simulé: virement bancaire walla dépôt 3and agent. F el 7a9i9a: banka partenaire.</p>
+      <button class="btn btn-green w-full h-12">{{ icon('plus','w-4 h-4') }} Recharge</button>
+    </form>
+    {% endif %}
+
+    <h2 class="mt-8 font-bold">Historique</h2>
+    <div class="mt-2 divide-y divide-line text-sm">
+      {% for tx in txs %}
+      <div class="py-2.5 flex items-center gap-3"><span class="flex-1">{{ tx.label }}</span><span class="text-xs text-muted">{{ tx.created_at.strftime('%d/%m %H:%M') }}</span>
+        <b class="w-24 text-right {{ 'text-brand' if tx.amount_millimes > 0 else 'text-danger' }}">{{ '+' if tx.amount_millimes > 0 }}{{ tx.amount_millimes|dt }}</b></div>
+      {% else %}<p class="py-6 text-center text-muted">Mazel 7atta 3amaliya.</p>{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

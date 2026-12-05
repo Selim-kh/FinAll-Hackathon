@@ -618,3 +618,211 @@ pytest -q
 ```
 
 Demo accounts (created by `seed.py`, demo values only): admin, 1 partner, 1 point, Ahmed (card `B-10452`), Sami. Keep their credentials in `scripts/seed.py`, not in the slides.
+
+---
+
+## 10. Phase 2 — small, real, demo-ready (decided 5 Dec 2026)
+
+Keep it **small**. No external API (no Claude API): only local models + libraries. Voice assistant: **frozen for now**.
+
+### 10.1 Cards for everyone
+- Every user has a card with a **unique number**: collector `B-xxxxx`, point agent `P-xxxxx` (DB unique index, never reused, lost card = blocked forever, history follows the user).
+- "Carte mte3i" exists for **both** roles (view, print, QR = number only).
+
+### 10.2 Sign-up
+- Wallet starts at **0 DT** for both roles.
+- **+100 no9at welcome**, shown but **locked 🔒** until the first confirmed sale (anti fake accounts).
+
+### 10.3 Wallet (simulated money, demo screens)
+| Operation | Where | Security | Fee |
+|---|---|---|---|
+| Deposit cash | at a point (agent = cash-in agent) | collector PIN + agent confirms | free |
+| Withdraw cash | at a point / "distributeur" (demo only, just mentioned) | collector PIN | free at a point |
+| Transfer | to a card number or phone | PIN, fee shown before PIN | **1 %, min 0.100 DT, max 1 DT** |
+| Bills / top-up | app, or agent for a card-only collector | PIN | — |
+- The **point has its own wallet**; it pays collectors from it. It cannot pay more than its balance.
+- Deposits and transfers **never count as income** in the score (only confirmed sales do).
+
+### 10.4 Sale declared by the collector (new core flow)
+1. Collector: "Sajjel bi3a" → chooses the **point** → materials + kg → **photos** (one per material) → optional location at that moment → sends.
+2. TrustAI pre-check on the declaration (photo reused? kg plausible? distance?) → shown to the agent.
+3. The point agent gets a **notification** (inbox) and decides:
+   - **Accept + pay now** (wallet: point wallet → collector wallet; or cash: collector confirms with PIN that he received it). The **agent's weight wins**; if it differs from the declaration, the collector must agree with his PIN (or contest).
+   - **Accept, pay later** → the collector sees "testanna flousek" (debt of the point, visible, counts against "payments honoured").
+   - **Refuse** (reason) or **Report** (fake photo, material missing...).
+4. **Money moves only after the point confirms.** A fake photo alone can never create money.
+5. **Card-only collector**: the agent does the whole flow on the POS (scan/type card number, photos, weight), the collector types his PIN on the point screen.
+
+### 10.5 Small real AI (local)
+| # | AI | How |
+|---|---|---|
+| ① | Material in the photo (plastic / cans / cardboard / glass) | MobileNetV3 fine-tuned (PyTorch, RTX 2050) on a public dataset (TrashNet-like) + our own demo photos in `data/photos/<material>/` |
+| ② | Reused / duplicated photo | perceptual hash (`imagehash`), distance ≤ 6 → alert |
+| ③ | TrustAI risk | explainable rules + Isolation Forest on a synthetic dataset with injected fraud (precision/recall shown to the jury) |
+- Scale OCR: **later**. Voice: **later**.
+
+### 10.6 Points & gamification (small)
+- Shop: 1 000 no9at = bon d'achat 10 DT, gloves, bags, cart. Levels Green/Silver/Gold + 3 badges (regular, saver, good sponsor).
+- Points split **by kg** in a team (2–4 via QR scan), never multiplied. Max 5 rewarded referrals / month.
+- Points **never** enter the financial score.
+
+### 10.7 Reports (signalements)
+- Collector ↔ point, with evidence (sale + photos + message). Admin consults everything and marks **founded / unfounded**. Only founded reports hit score and points.
+
+### 10.8 Build order
+1. Cards for point agents + Carte mte3i for both + locked welcome points.
+2. Point wallet + deposit/withdraw at the point + transfer with fee (demo screens).
+3. Declared sale (photos, point choice) → point inbox → pay now / pay later / refuse / report.
+4. AI ② image hash + TrustAI on declarations.
+5. AI ① material model (dataset + training script).
+6. Gift shop, levels, badges; team collection by QR.
+7. Reports + admin views; tests; reseed.
+
+### 10.9 Status (5 Dec 2026)
+**Done, tested (21 tests pass) — steps 1, 2, 3, 4 and 7 of 10.8:**
+- **Cards:** every collector has a `B-xxxxx` card and every point agent a `P-xxxxx` card (unique, QR), at `/c/card` and `/p/card`. Every new account gets a wallet at 0 DT and 100 welcome points, which stay *locked* until the first confirmed sale.
+- **Point wallet** (`/p/wallet`, seed: 2 000 DT per verified point):
+  - Dépôt: the collector hands cash, and the money goes into his wallet.
+  - Retrait: the money leaves his wallet, and he gets cash.
+  - Recharge (simulated).
+  - The collector confirms each operation with **his PIN** on the point's screen.
+  - The ATM is only mentioned in the demo.
+- **Transfers:** to a collector or a point. The fee is 1 % (min 0.100 DT, max 1 DT) and is shown before sending.
+- **Declared sale** (`/c/declare`): the collector chooses the point, enters kg per material, adds a photo per material, a scale photo and a note, and can add his location *at that moment only*.
+  → The point's **Talabat** inbox (`/p/inbox`, with a badge in the sidebar, the bell and the dashboard) shows the photos and the TrustAI box.
+  → The agent **weighs for real** (his weight counts) and chooses **Wallet now / Cash / Ba3d (later)**, or **Refus**, or **Signaler**.
+  → The collector confirms with his PIN.
+  → With Wallet, the money really leaves the point's wallet; the point can't accept if its balance is too low.
+  → With Ba3d, the sale shows "Testanna flousek" on the collector's side and "Ma tkhalsetch" plus a **Khalles** button in the point's history.
+- **Pay later at the POS too** (the "Ba3d" option next to Wallet and Cash).
+- **AI ② (real):** a pHash (`imagehash`) on every photo. A reused or recycled photo raises a high TrustAI alert. TrustAI also checks:
+  - declared vs weighed gap above 25 %;
+  - declaration without a photo;
+  - distance above 15 km from the point.
+- **Reports:** collector ↔ point, with sale, photos and message. On `/admin/reports` the admin rules **Fondé** (−50 points and −10 % on the score's reliability axis) or **Non fondé** (no impact), with a note kept in the audit log. Everywhere else the admin only consults.
+
+**Next:**
+1. AI ① material classifier. Put the user's photos in `data/photos/<plastic|metal|carton|glass>/` (about 30 per class), add a public TrashNet-like dataset, write a `scripts/train_material.py` script (MobileNetV3-small, PyTorch, GPU), then add a check: "the photo shows cans but you declared plastic" → medium alert.
+2. TrustAI ③: an Isolation Forest on synthetic data (with precision and recall for the jury).
+3. Gift shop + levels/badges + team collection by QR (points split by kg) + max 5 referrals/month.
+4. Later: voice (declare everything by voice), scale OCR.
+
+**Demo script (declared sale):**
+1. Log in as Ahmed `B-10452 / 1234` → Sajjel bi3a → Tunis Recycle, 10 kg plastic + photo → send.
+2. Log in as the point `71000001 / 4321` → bell (1) → Talabat → Ewzen 9.5 kg → Wallet → PIN 1234.
+3. Receipt: the point's wallet goes down and Ahmed's goes up.
+4. Send the same photo again: TrustAI shows a high alert.
+
+### 10.10 Status (5 Dec 2026, evening): real AI + nearby points + score
+**AI ①: material in the photo (real, trained)**
+- Data: TrashNet (Thung & Yang, Stanford 2016), downloaded from the author's GitHub. It has 2,527 photos; *paper* is merged into *cardboard* and *trash* becomes *other*. Own photos can be added in `data/photos/<plastic|metal|cardboard|glass|other>/`; they count ×3.
+- Model: MobileNetV2 pretrained on ImageNet (ONNX Model Zoo) is kept **frozen** and extracts 1,280 features per photo. A logistic-regression head (scikit-learn) is trained on top, with mirror-flip augmentation.
+- Results: **87.2 % accuracy** on 506 test photos; cardboard reaches F1 0.96. Training takes about 1 min on CPU: `.venv/Scripts/python.exe -m scripts.train_material`. Metrics are in `app/ml/material_metrics.json`.
+- In the app:
+  - The collector sees "AI: Canettes 94 % ✓" live under each photo.
+  - The point sees an AI chip on each photo in Talabat.
+  - TrustAI adds a medium alert if the photo shows another material, or nothing recyclable (confidence ≥ 60 %).
+
+~~OCR of the scale photo~~: removed in 10.13 (the point re-weighs anyway; the photo added nothing).
+
+**Nearby points: do they pay well?** (`/c/nearby`)
+- Map plus a list sorted by distance, using the browser location (not stored) or the governorate centre.
+- Per point: % paid on the spot, average delay, current debts, oldest debt, declarations refused, founded reports, and the tariff per material.
+- 5 stars, computed only from real sales of the last 90 days.
+
+**Score:**
+- Activity now counts **how many different points** (bonus up to 3 points in 90 days).
+- Wallet is penalised (up to −40 % of that axis) when more than 50 % of sale credits are fully withdrawn **within the hour**. Normal withdrawals are not penalised.
+- Founded reports lower reliability.
+
+**Wallet history:** filters in/out × 7 d / 30 d / 3 months / all, the balance after each operation, in/out totals, and "Flous testanna-hom" (money the points still owe, with date and days waiting). Every sale now stores `paid_at`.
+
+**Demo data:** Grand Tunis has 6 points with different habits:
+- Tunis Recycle, Ettadhamen and Manouba pay on the spot;
+- Ben Arous pays 2–6 days later;
+- La Marsa pays more per kg but runs debts and has a founded report.
+
+Collectors with different profiles:
+- Rim: regular, 4 points, saves; score 81.
+- Karim: one point, La Marsa, owed money.
+- Walid: takes every dinar out at once; score 58.
+- Imed and Hela: Ben Arous.
+
+### 10.11 Wallet, Cha9a9ati, gifts (5 Dec 2026, night)
+- **No more "Os7ob" in the app.** Cash goes in and out only **at a collection point**: the agent enters the amount, the collector types his PIN on the agent's screen. The partner ATM is mentioned only in the demo.
+- **Every money action has 2 popups.**
+  1. *Before:* a real calculation: current balance − amount − fee (transfers: 1 %, min 0.100, max 1 DT) = balance after. If the result is below 0, it shows "Rasidek ma ykaffich" in red and the **PIN keypad doesn't appear**.
+  2. *After:* a popup "balance before → after" with the amount animating down (or up).
+
+  This works for send, bill, top-up, the jar, and cash-in/cash-out at the point, where the agent's screen shows the live "point wallet before → after".
+- **The server re-checks everything**, whatever the screen shows:
+  - balance (`post()` refuses any negative balance);
+  - PIN (attempt counter + lock);
+  - valid amounts (`nan`, `inf` and 0 are refused);
+  - 1,500 DT cap on level-1 wallets.
+- **Cha9a9ati** (replaces "Ahdefi"): a jar per project (moto, cart, phone, family, house, health…), up to 3 open at once.
+  - Money put in leaves the spendable balance and is **locked**: "Ksar" is refused until the goal is reached.
+  - Deposits above what is missing are capped.
+  - Each jar has its dated history.
+  - Once the goal is reached: "🔨 Kassar el cha9a9a" (PIN) → the money comes back to the balance.
+- **Milestone gifts** at 100 / 250 / 500 / 1,000 / 2,000 / 5,000 points **earned**: kit, bags, 10 DT voucher, transport pass, 50 DT voucher, cart.
+  - Claiming a gift **doesn't remove any points**: the counter only goes up, as pure encouragement. It isn't counted in the financial score either.
+  - Each gift can be claimed only once and comes with a code (`RSK-XXXXXXXX`).
+
+### 10.12 Bill fix + PDF receipt (5 Dec 2026)
+- **Bug "Khalles doesn't ask for the PIN / doesn't pay":** the code was correct (tested), but the dev server was serving a mix of old and new code.
+  - Cause: on Windows, `uvicorn --reload` waited forever for the browser's connections to close before restarting. Templates reload on their own, Python code doesn't, so a new page ran on old Python.
+  - The browser could also keep an old `pin.js` in cache.
+  - Fix: `--reload-dir app --timeout-graceful-shutdown 2` (README + `.claude/launch.json`), and `pin.js` / `app.css` are now versioned (`?v=<mtime>`).
+- **PDF receipt** (`/c/wallet/tx/<id>/receipt.pdf`, fpdf2) for every wallet operation. It contains:
+  - number `REC-YYYYMMDD-000123`, client, card, operation, provider + bill reference;
+  - amount, fee, balance after;
+  - QR code + HMAC verification code;
+  - the note "paiement simulé".
+
+  Download it from the "after" popup or from any line of the history. Only the wallet owner can download it (404 for anyone else).
+- A paid bill is now linked to its transaction (`ref_type="bill"`), and the balance is checked before the bill is created.
+
+### 10.13 Logic pass: no scale photo, prices, ratings, live score (5 Dec 2026)
+
+**Removed: the scale (balance) photo + OCR.** The point re-weighs every declaration on its own scale and *its* weight is what counts, so a photo of the collector's scale added nothing. Gone: the 4 `scale_*` columns, `scale_ocr.py`, RapidOCR, the TrustAI checks, and the UI in declare, inbox, admin reports and my sales.
+
+**Point prices** (`/p/prices`). The point sets its own price per kg, and that price is what the ticket uses (kg × price). The page now shows, per material, the min → max and the average paid by the *other* points, with "a9al / a7sen mel marché". An invalid value (text, 0, > 20 DT) is ignored and reported; it is never saved as 0.
+
+**Ratings** (`ratings` table, `app/services/ratings.py`).
+- After a confirmed sale, each side may rate the other once: 1–5 stars plus quick tags.
+  - Collector → point: "Khlas fel wa9t", "Wazn s7i7", "Ta2khir fel khlas"…
+  - Point → collector: "Matière ndhifa", "Mfarza behi", "Matière mkhallta"…
+- "From time to time", not after every bag: one invitation at a time, only for a sale from the last 14 days, and none for 3 days after answering. "Ba3d" (skip) counts as answered.
+- Shown where people choose:
+  - stars and top tags in "Win nbi3?" (points), in Talabat (collectors), and on the point dashboard and score page (what others say about me).
+- Ratings are **not** a score input: they are subjective and easy to game.
+- Seed: about 1 sale in 4 is rated by each side. La Marsa ≈ 2.4★ ("Ta2khir fel khlas"), Manouba 5★, Bilel ≈ 2.7★ ("Matière mkhallta").
+
+**Live score**
+- `scoring.compute(db, user, now)` now stops every query at `now`, so the score at any past date is *replayed* from real data, not invented.
+- `scoring.record(db, user, reason)` runs after every event that can move the score:
+  - sale confirmed or settled;
+  - bill, top-up or transfer;
+  - jar deposit or break;
+  - cash deposit or withdrawal at a point;
+  - a founded report.
+  - It also runs on dashboard or score open (time passing).
+  - A snapshot is stored only if the number changed, with the event as the reason (new column `score_snapshots.reason`).
+- `/c/score`:
+  - "Kifech score mte3ek tbna": line chart of the history, with the reason in the tooltip.
+  - "Chnowa baddel": each change ±N with its reason and the axis that moved (Nachat +2, Wallet −5…).
+  - When an "unknown" axis starts to count (for example a first bill makes the wallet axis known), the line says "Axe jdid y7seb · confiance X %", so a change is never unexplained.
+- The seed replays 26 weeks per collector ("Jem3a: 4 bi3a, 1 factoura, 1 retrait"). Ahmed's score is now his real computed score (92), not the static 78 snapshot.
+
+**Readable labels**: Paiement (Wallet / Cash / Ba3d), risk (Behi / Thabbet / Khatar, faible / moyen / élevé), advance and alert statuses.
+
+**Tests**: `tests/test_phase3.py` covers:
+- referral (register with code → first sale → +50 / +20, referral granted, first score snapshot);
+- ratings both ways (range, once per sale, cooldown, skip, display);
+- score moves after a bill and the history shows it;
+- prices and market, and the new price used on the ticket;
+- a founded report lowers the score.
+
+Full suite: **33 passed**. The crawl of every page for collector, point, admin and partner shows 0 errors.
+

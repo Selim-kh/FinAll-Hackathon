@@ -1,0 +1,19 @@
+{# Live status of the sign-up SMS. Keeps polling while it is being sent. #}
+<div id="sms-status" {% if state == 'sending' %}hx-get="/auth/otp/status" hx-trigger="every 1500ms" hx-target="this" hx-swap="outerHTML"{% endif %}>
+  {% if state == 'sending' %}
+  <div class="rounded-xl bg-brand-50 px-4 py-3 text-sm text-brand flex items-center justify-center gap-2">
+    <span class="w-4 h-4 rounded-full border-2 border-brand border-t-transparent animate-spin"></span> Na3thou fel SMS...
+  </div>
+  {% elif state == 'sent' %}
+  <div class="rounded-xl bg-brand-100 text-brand px-4 py-3 text-sm font-semibold flex items-center justify-center gap-2">{{ icon('check-circle','w-4 h-4') }} SMS tba3eth! Chouf telifounek.</div>
+  {% elif state == 'failed' %}
+  <div class="rounded-xl bg-gold/15 border border-gold/40 px-4 py-3 text-sm">
+    SMS ma najjamch yetba3eth tawa. Esta3mel el code hedha: <b class="text-lg tracking-[.3em] ml-1">{{ code }}</b>
+    {% if reason %}<div class="mt-1 text-[11px] text-muted break-words">Phone Link: {{ reason }}</div>{% endif %}
+  </div>
+  {% elif code %}
+  <div class="rounded-xl bg-gold/15 border border-gold/40 px-4 py-3 text-sm">
+    {{ t('otp_demo') }} <b class="text-lg tracking-[.3em] ml-1">{{ code }}</b>
+  </div>
+  {% endif %}
+</div>
