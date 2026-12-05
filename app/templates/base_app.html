@@ -43,25 +43,25 @@
   <aside class="no-print fixed lg:sticky top-0 z-50 h-screen w-[264px] shrink-0 flex flex-col bg-gradient-to-b from-[#0F6B3A] to-[#0A4F2C] text-white
                 transition-transform -translate-x-full lg:translate-x-0 overflow-y-auto no-scrollbar"
          :class="side && '!translate-x-0'">
-    <div class="px-5 pt-6 pb-3 text-center shrink-0">
+    <div class="side-head px-5 pt-6 pb-3 text-center shrink-0">
       <button class="lg:hidden absolute right-3 top-3 p-2 text-white/80" @click="side=false" aria-label="Sakker">{{ icon('x','w-5 h-5') }}</button>
       <a href="{{ home }}" class="inline-flex flex-col items-center">
-        <span class="w-14 h-14 rounded-full bg-white/10 grid place-items-center ring-4 ring-white/10"><img src="/static/img/logo.svg" class="w-10 h-10" alt=""></span>
-        <span class="mt-2 text-2xl font-extrabold tracking-tight">Raskl</span>
+        <span class="side-logo w-14 h-14 rounded-full bg-white/10 grid place-items-center ring-4 ring-white/10"><img src="/static/img/logo.svg" class="w-10 h-10" alt=""></span>
+        <span class="side-name mt-2 text-2xl font-extrabold tracking-tight">Raskl</span>
       </a>
       {% if space %}
       <div class="mt-2"><span class="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold">
         {{ icon('lock' if role == 'admin' else ('briefcase' if role == 'partner' else 'store'),'w-3.5 h-3.5') }} {{ space }}</span></div>
       {% else %}
-      <p class="mt-1 text-[11px] leading-snug text-white/75 px-2">{{ t('side_tagline') }}</p>
+      <p class="side-tagline mt-1 text-[11px] leading-snug text-white/75 px-2">{{ t('side_tagline') }}</p>
       {% endif %}
     </div>
 
-    <nav class="px-3 mt-2 flex-1 space-y-4" aria-label="Menu">
+    <nav class="side-nav px-3 mt-2 flex-1 flex flex-col gap-4" aria-label="Menu">
       {% for section, items in menus[role] %}
       <div>
-        {% if section %}<div class="px-3 mb-1.5 text-[11px] font-bold uppercase tracking-[.12em] text-white/50">{{ section }}</div>{% endif %}
-        <div class="space-y-1">
+        {% if section %}<div class="side-sec px-3 mb-1.5 text-[11px] font-bold uppercase tracking-[.12em] text-white/50">{{ section }}</div>{% endif %}
+        <div class="side-items flex flex-col gap-1">
         {% for key, href, ic, label in items %}
           <a href="{{ href }}" class="side-link {{ 'active' if cur == key }}" {{ 'aria-current=page' if cur == key }}>
             <span class="side-ic">{{ icon(ic, 'w-[18px] h-[18px]') }}</span><span class="truncate">{{ label }}</span>
@@ -75,7 +75,7 @@
     </nav>
 
     {% if role == 'collector' %}
-    <div class="mx-3 mt-4 rounded-2xl bg-white/10 overflow-hidden shrink-0 hidden [@media(min-height:900px)]:block">
+    <div class="mx-3 mt-4 rounded-2xl bg-white/10 overflow-hidden shrink-0 hidden [@media(min-height:1450px)]:block">
       <div class="px-4 pt-4 text-center">
         <div class="font-semibold text-sm">{{ t('side_eco_title') }}</div>
         <div class="text-[11px] text-white/75 mt-0.5 leading-snug">{{ t('side_eco_sub') }}</div>
@@ -89,7 +89,7 @@
     </div>
     {% endif %}
 
-    <form method="post" action="/auth/logout" class="p-3 shrink-0">
+    <form method="post" action="/auth/logout" class="side-logout p-3 shrink-0">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button class="side-link w-full !text-white/90 hover:!bg-danger/80"><span class="side-ic">{{ icon('logout','w-[18px] h-[18px]') }}</span>{{ t('nav_logout') }}</button>
     </form>

@@ -75,3 +75,29 @@ class Campaign(Base):
     bonus_points: Mapped[int] = mapped_column(Integer)
     start: Mapped[date] = mapped_column(Date)
     end: Mapped[date] = mapped_column(Date)
+
+
+class AssistantMessage(TimestampMixin, Base):
+    """Conversation memory of the assistant (text turns only, per user)."""
+
+    __tablename__ = "assistant_messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    role: Mapped[str] = mapped_column(String(10))  # user|assistant
+    text: Mapped[str] = mapped_column(Text)
+    meta: Mapped[dict | None] = mapped_column(JSON)  # actions / links shown with an assistant turn
+
+
+class AssistantAction(TimestampMixin, Base):
+    """A money action prepared by the assistant: runs only after the user re-enters the PIN."""
+
+    __tablename__ = "assistant_actions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(16))  # bill|topup|withdraw|transfer|save_goal|insurance|advance
+    params: Mapped[dict] = mapped_column(JSON, default=dict)
+    summary: Mapped[str] = mapped_column(String(240))
+    status: Mapped[str] = mapped_column(String(10), default="pending")  # pending|done|cancelled|failed
+    result: Mapped[str | None] = mapped_column(String(240))

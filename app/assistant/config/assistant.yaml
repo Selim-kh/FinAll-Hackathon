@@ -1,0 +1,41 @@
+# Configuration de l'agent « mosa3dik thaki » (aucun secret ici : les clés sont dans .env)
+
+agent:
+  name: "mosa3dik thaki"
+  domain: "Inclusion financière des barbechas (collecteurs informels de déchets recyclables) en Tunisie"
+  languages: [fr, ar, en, darija, arabizi]   # répondre dans la langue ET l'écriture de l'utilisateur
+  max_tool_rounds: 6                          # tours d'outils maximum par question
+  memory_messages: 20                         # mémoire de session : 20 derniers messages
+  suggestions: {min: 2, max: 3}
+
+engines:
+  # Chaîne de repli : online -> local -> message de secours
+  fallback_chain: [online, local]
+  online:
+    provider: gemini
+    model: gemini-flash-lite-latest   # rapide sur le palier gratuit (~1-3 s)
+    thinking_level: low
+    timeout_s: 60
+    base_url: https://generativelanguage.googleapis.com/v1beta
+  local:
+    provider: ollama
+    model: "qwen3:4b"
+    base_url: http://localhost:11434
+    timeout_s: 120
+  fallback_message: >-
+    Sama7ni, mosa3dik thaki mouch disponible tawa. 3awed ba3d chwaya, walla emchi l point de collecte mte3ek.
+
+confidentiality:
+  # Une session confidentielle passe au moteur local et y reste.
+  keywords: [confidentiel, secret, privé, "carte d'identité", CIN, passeport, mot de passe, "سري", "بطاقة التعريف"]
+  patterns:
+    phone_tn: '(?<!\d)(?:\+216\s?)?[2-9]\d(?:[\s.-]?\d){6}(?!\d)'
+    cin_tn: '(?<!\d)[01]\d{7}(?!\d)'
+    email: '[\w.+-]+@[\w-]+\.[\w.-]+'
+    iban_tn: 'TN\d{2}(?:\s?\d){20}'
+
+audit:
+  path: logs/assistant_audit.jsonl
+
+health:
+  timeout_s: 5

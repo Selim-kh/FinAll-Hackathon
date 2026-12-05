@@ -32,6 +32,16 @@ app.include_router(partner.router)
 app.include_router(admin.router)
 
 
+@app.get("/health", tags=["assistant"])
+async def health_check():
+    """State of the database and of each assistant engine (online Gemini, local Ollama)."""
+    from fastapi.responses import JSONResponse
+
+    from app.assistant.health import health
+    res = await health()
+    return JSONResponse(res, status_code=200 if res["status"] != "down" else 503)
+
+
 @app.exception_handler(LoginRequired)
 async def _login_required(request: Request, _exc: LoginRequired):
     target = "/auth/login"

@@ -7,9 +7,9 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import require_role, verify_csrf
-from app.models import (CollectionPoint, Consent, FraudAlert, InsuranceContrib, Material, Partner, PointsLedger,
+from app.models import (AssistantAction, CollectionPoint, Consent, FraudAlert, InsuranceContrib, Material, Partner, PointsLedger,
                         Referral, Report, Sale, SaleParticipant, SavingsGoal, User, WalletTransaction)
-from app.services import audit, images, insights, scoring, voice
+from app.services import agent, audit, images, insights, scoring, voice
 from app.services import sales as sales_svc
 from app.services import wallet as wallet_svc
 from app.services.accounts import AuthError, check_pin
@@ -583,22 +583,74 @@ def hotspots(request: Request, mat: str = "", hour: str = "", user: User = Depen
 
 # ------------------------------------------------------------------ voice assistant
 
+def _demo_prices(db: Session) -> dict:
+    from app.models import CollectionPoint
+    from app.services.sales import prices as point_prices
+    mats = {m.code: m.id for m in db.scalars(select(Material))}
+    point = db.scalar(select(CollectionPoint).where(CollectionPoint.verified.is_(True)).order_by(CollectionPoint.id))
+    pr = point_prices(db, point.id) if point else {}
+    return {code: pr.get(mid) for code, mid in mats.items()}
+
+
 @router.get("/voice")
 def voice_page(request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
-    return page(request, db, user, "collector/voice.html", "voice")
+    pending = {a.id: a for a in db.scalars(select(AssistantAction).where(AssistantAction.user_id == user.id,
+                                                                         AssistantAction.status == "pending"))}
+    log = []
+    for m in agent.history(db, user, limit=20):
+        meta = m.meta or {}
+        acts = [a for a in meta.get("actions", []) if a.get("id") in pending]
+        log.append({"me": m.role == "user", "text": m.text, "links": meta.get("links", []), "actions": acts})
+    return page(request, db, user, "collector/voice.html", "voice", chat_log=log, llm=agent.llm_enabled())
 
 
 @router.post("/voice/parse", dependencies=[Depends(verify_csrf)])
 async def voice_parse(request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
+    """Legacy endpoint: local intent classifier only."""
     form = await request.form()
-    mats = {m.code: m.id for m in db.scalars(select(Material))}
-    from app.services.sales import prices as point_prices
-    from app.models import CollectionPoint
-    point = db.scalar(select(CollectionPoint).where(CollectionPoint.verified.is_(True)).order_by(CollectionPoint.id))
-    pr = point_prices(db, point.id) if point else {}
-    res = voice.parse(db, user, form.get("text", ""), {code: pr.get(mid) for code, mid in mats.items()})
+    res = voice.parse(db, user, form.get("text", ""), _demo_prices(db))
     db.commit()
     return JSONResponse(res)
+
+
+@router.post("/assistant/chat", dependencies=[Depends(verify_csrf)])
+async def assistant_chat(request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
+    form = await request.form()
+    res = agent.chat(db, user, form.get("text", ""), _demo_prices(db))
+    db.commit()
+    return JSONResponse(res)
+
+
+@router.post("/assistant/confirm", dependencies=[Depends(verify_csrf)])
+async def assistant_confirm(request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
+    form = await request.form()
+    try:
+        check_pin(db, user, form.get("pin", ""))
+    except AuthError as exc:
+        db.commit()  # keep the failed-PIN counter
+        return JSONResponse({"ok": False, "error": tr(exc.key, request.session.get("lang", "darija"), **exc.kw)})
+    try:
+        msg = agent.confirm_action(db, user, int(form.get("action_id", 0) or 0))
+        db.commit()
+        return JSONResponse({"ok": True, "message": msg})
+    except wallet_svc.WalletError as exc:
+        db.rollback()
+        return JSONResponse({"ok": False, "error": str(exc)})
+
+
+@router.post("/assistant/cancel", dependencies=[Depends(verify_csrf)])
+async def assistant_cancel(request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
+    form = await request.form()
+    agent.cancel_action(db, user, int(form.get("action_id", 0) or 0))
+    db.commit()
+    return JSONResponse({"ok": True})
+
+
+@router.post("/assistant/reset", dependencies=[Depends(verify_csrf)])
+async def assistant_reset(request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
+    agent.reset(db, user)
+    db.commit()
+    return JSONResponse({"ok": True})
 
 
 # ------------------------------------------------------------------ more: notifications, profile, help

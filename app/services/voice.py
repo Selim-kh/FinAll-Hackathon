@@ -11,6 +11,7 @@ from rapidfuzz import fuzz, process
 from sqlalchemy.orm import Session
 
 from app.models import User, VoiceLog
+from app.services import finance_answers
 
 ART = Path(__file__).resolve().parent.parent / "ml" / "artifacts" / "intent.joblib"
 
@@ -49,9 +50,12 @@ def normalize(text: str) -> str:
 @lru_cache(maxsize=1)
 def _model():
     import joblib
+    from app.ml.train_intent import MODEL_VERSION, train
     if ART.exists():
-        return joblib.load(ART)
-    from app.ml.train_intent import train  # first run: train and save (a few seconds)
+        bundle = joblib.load(ART)
+        if bundle.get("version") == MODEL_VERSION:
+            return bundle
+    # first run or new intents: train and save (a few seconds)
     train(report=False)
     return joblib.load(ART)
 
@@ -106,11 +110,8 @@ def parse(db: Session, user: User, raw: str, prices: dict[str, int] | None = Non
         else:
             res["reply"] = f"Behi! Emchi l point de collecte bel {MAT_LABEL[mat]}. El point ywazen w enti takked bel PIN."
         res["action"] = {"href": "/c/hotspots", "label": "Win nbi3?"}
-    elif intent == "balance":
-        w = user.wallet
-        res["reply"] = f"3andek {w.balance_millimes / 1000:.2f} DT fel wallet" + (
-            f", w {w.savings_millimes / 1000:.0f} DT mwaffra." if w and w.savings_millimes else ".") if w else "Ma 3andekch wallet."
-        res["action"] = {"href": "/c/wallet", "label": "Chouf flousi"}
+    elif intent in finance_answers.BUILDERS:
+        res["reply"], res["action"] = finance_answers.BUILDERS[intent](db, user, ent)
     elif intent == "pay_bill":
         prov = ent["provider"] or "STEG"
         res["reply"] = f"Behi, nkhallsou factourat {prov}" + (f" b {n:g} DT" if n else "") + ". Akked bel PIN."
@@ -134,12 +135,6 @@ def parse(db: Session, user: User, raw: str, prices: dict[str, int] | None = Non
     elif intent == "points":
         res["reply"] = "Hedhom no9atek w el hdeyeya elli tnajjem te5ou-hom."
         res["action"] = {"href": "/c/points", "label": "No9ati"}
-    elif intent == "insurance":
-        res["reply"] = "Assurance bel kilo: 5 millimes 3la kol kilo, accident m2amen."
-        res["action"] = {"href": "/c/services#assurance", "label": "Assurance mte3i"}
-    elif intent == "advance":
-        res["reply"] = "Nchoufou ken famma Tasbi9a m3a el partenaire, 3la 7seb ventes mte3ek."
-        res["action"] = {"href": "/c/services#tasbi9a", "label": "Tasbi9a"}
     elif intent == "hotspots":
         res["reply"] = "Hedhi el kharita mta3 el blayes elli fihom akther, 3la 7seb el wa9t."
         res["action"] = {"href": "/c/hotspots", "label": "Win nal9a akther?"}
@@ -147,7 +142,8 @@ def parse(db: Session, user: User, raw: str, prices: dict[str, int] | None = Non
         res["reply"] = f"Code mte3ek {user.referral_code}. Ab3ath-ou l sa7bek: enti 50 no9ta w houwa 20."
         res["action"] = {"href": "/c/referral", "label": "Jib sa7bek"}
     else:
-        res["reply"] = "Najjem n3awnek: rasidek, factoura, sa7b, tawfir, score, no9at, assurance, tasbi9a."
+        res["reply"] = ("Najjem n3awnek: rasidek, dakhlek w masarifek, e5er 3amaliyet, factouret, tawfir, "
+                        "assurance, tasbi9a, crédit, score w no9at.")
     db.add(VoiceLog(user_id=user.id, transcript=raw[:500], lang_detected=None, intent=res["intent"],
                     entities=ent, confidence=res["confidence"], ok=res["intent"] != "other"))
     return res

@@ -14,7 +14,7 @@ from sklearn.pipeline import Pipeline
 from app.ml.gen_darija_dataset import generate
 
 ART = Path(__file__).parent / "artifacts" / "intent.joblib"
-MODEL_VERSION = "intent-1"
+MODEL_VERSION = "intent-3"
 
 
 def build_pipeline() -> Pipeline:
@@ -25,8 +25,9 @@ def build_pipeline() -> Pipeline:
 
 
 def train(report: bool = True) -> Pipeline:
+    from app.services.voice import normalize  # same preprocessing as at prediction time (Arabic -> Latin)
     rows = generate()
-    X, y = [r[0] for r in rows], [r[1] for r in rows]
+    X, y = [normalize(r[0]) for r in rows], [r[1] for r in rows]
     Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.2, stratify=y, random_state=42)
     model = build_pipeline().fit(Xtr, ytr)
     if report:

@@ -30,9 +30,19 @@ document.addEventListener('alpine:init', () => {
 
 // Read text aloud in the browser (accessibility for those who don't read)
 window.raskl = window.raskl || {};
+// Arabizi digits are letters, not numbers: "3andek" must not be read "trois andek".
+// Only a digit glued to a letter is replaced, so real amounts like "12 DT" stay numbers.
+const ARABIZI_SOUNDS = {'3': 'a', '7': 'h', '5': 'kh', '9': 'k', '2': '', '8': 'gh', '6': 't'};
+window.raskl.spoken = function (text) {
+  return String(text || '')
+    .replace(/[✅]/g, '')
+    .replace(/(\d)\s*DT\b/g, '$1 dinars')          // first, so "5DT" is not read "khDT"
+    .replace(/\bDT\b/g, 'dinars')
+    .replace(/(?<=[a-zA-ZÀ-ÿ])[235679]|[235679](?=[a-zA-ZÀ-ÿ])/g, d => ARABIZI_SOUNDS[d]);
+};
 window.raskl.say = function (text) {
   if (!('speechSynthesis' in window)) return;
-  const u = new SpeechSynthesisUtterance(text);
+  const u = new SpeechSynthesisUtterance(window.raskl.spoken(text));
   u.lang = 'fr-FR'; u.rate = 0.95;
   speechSynthesis.cancel(); speechSynthesis.speak(u);
 };
