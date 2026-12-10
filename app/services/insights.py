@@ -212,6 +212,16 @@ def km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     return 6371 * 2 * math.asin(math.sqrt(a))
 
 
+WAIT_HOURS = 72  # a debt (« the collector agreed to wait ») must be paid within 72 h
+
+
+def due_of(sale: Sale) -> datetime | None:
+    """Deadline of an unpaid confirmed sale (older debts without a deadline get the same 72 h)."""
+    if sale.due_at:
+        return sale.due_at
+    return sale.confirmed_at + timedelta(hours=WAIT_HOURS) if sale.confirmed_at else None
+
+
 def pay_reputation(db: Session, point: CollectionPoint, days: int = 90) -> dict:
     """Facts only, from real sales of the last 90 days: paid at once? how late? debts? refusals? founded reports?"""
     from app.models import Report
@@ -223,6 +233,11 @@ def pay_reputation(db: Session, point: CollectionPoint, days: int = 90) -> dict:
                and (s.paid_at - s.confirmed_at).total_seconds() < 3600]
     late = [s for s in conf if s.paid and s.paid_at and s.confirmed_at and s not in instant]
     unpaid = [s for s in conf if not s.paid]
+    instant_wallet = sum(1 for s in instant if s.payment_method == "wallet")
+    instant_cash = len(instant) - instant_wallet
+    overdue = [s for s in unpaid if due_of(s) and due_of(s) < datetime.now()]
+    lost = db.scalar(select(func.count(Sale.id)).where(Sale.point_id == point.id, Sale.created_at >= since,
+                                                       Sale.status == "cancelled", Sale.fallback == "elsewhere")) or 0
     delays = [(s.paid_at - s.confirmed_at).total_seconds() / 86400 for s in late]
     avg_delay = sum(delays) / len(delays) if delays else 0
     oldest_debt = max(((datetime.now() - s.confirmed_at).days for s in unpaid if s.confirmed_at), default=0)
@@ -245,7 +260,10 @@ def pay_reputation(db: Session, point: CollectionPoint, days: int = 90) -> dict:
     else:
         label, tone = "Rod belek: ykhalles b ta2khir", "bad"
     return {"n": n, "instant_pct": instant_pct, "late": len(late), "avg_delay_days": avg_delay,
-            "unpaid": len(unpaid), "unpaid_dt": sum(s.total_millimes for s in unpaid), "oldest_debt_days": oldest_debt,
+            "unpaid": len(unpaid), "unpaid_dt": sum(s.total_millimes - (s.paid_millimes or 0) for s in unpaid),
+            "oldest_debt_days": oldest_debt, "instant_wallet": instant_wallet, "instant_cash": instant_cash,
+            "overdue": len(overdue), "overdue_dt": sum(s.total_millimes - (s.paid_millimes or 0) for s in overdue),
+            "lost": lost,
             "declared": len(declared), "refused": refused, "reports": founded,
             "stars": round(stars, 1) if stars is not None else None, "label": label, "tone": tone}
 

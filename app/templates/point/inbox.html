@@ -45,12 +45,12 @@
         <label class="flex items-center gap-2 text-sm"><span class="flex-1">{{ mats[it.material_id].name_darija }} <span class="text-muted">(déclaré {{ it.declared_weight_g|kg }})</span></span>
           <input name="kg_{{ it.id }}" value="{{ (it.weight_g / 1000)|round(1) }}" inputmode="decimal" class="field !h-10 w-24 text-right font-bold"> kg</label>
         {% endfor %}
-        <div class="grid grid-cols-3 gap-1.5 pt-1">
-          {% for v, l in [('wallet','Wallet'),('cash','Cash'),('later','Ba3d')] %}
+        <div class="grid grid-cols-2 gap-1.5 pt-1">
+          {% for v, l in [('wallet','Wallet'),('cash','Cash')] %}
           <label class="cursor-pointer"><input type="radio" name="payment_method" value="{{ v }}" class="peer sr-only" {{ 'checked' if loop.first }}><span class="block text-center rounded-lg border border-line bg-white py-2 text-xs font-semibold peer-checked:bg-brand peer-checked:text-white">{{ l }}</span></label>
           {% endfor %}
         </div>
-        <p class="text-[11px] text-muted">Wallet: men wallet el point. Ba3d: el barbech ychouf « testanna flousek » (dette visible).</p>
+        <p class="text-[11px] text-muted">Wallet: men wallet el point (rasid tawa {{ balance|dt }} DT). Ken ma ykaffich, el barbech ya5tar: nestanna (délai 72 h + prime), cash walla point ekher.</p>
         <div class="flex gap-2"><button class="btn btn-green h-10 flex-1 text-sm">Kammel → PIN</button><button type="button" class="btn btn-soft h-10 text-sm" @click="mode=''">Rja3</button></div>
       </form>
 

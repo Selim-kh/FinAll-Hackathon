@@ -14,9 +14,31 @@ from app.routers import admin, auth, collector, partner, point, public
 
 BASE_DIR = Path(__file__).parent
 
+def _add_missing_columns() -> None:
+    """No migration tool: add the columns created after a database was seeded, so existing data is kept."""
+    if engine.dialect.name != "sqlite":
+        return
+    from sqlalchemy import inspect, text
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            if not insp.has_table(table.name):
+                continue
+            have = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name in have:
+                    continue
+                default = col.default.arg if col.default is not None and not callable(col.default.arg) else None
+                ddl = f'ALTER TABLE {table.name} ADD COLUMN {col.name} {col.type.compile(engine.dialect)}'
+                if default is not None:
+                    ddl += f" DEFAULT {int(default) if isinstance(default, bool) else repr(default)}"
+                conn.execute(text(ddl))
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    _add_missing_columns()
     yield
 
 
@@ -30,6 +52,16 @@ app.include_router(collector.router)
 app.include_router(point.router)
 app.include_router(partner.router)
 app.include_router(admin.router)
+
+
+@app.get("/health", tags=["assistant"])
+async def health_check():
+    """State of the database and of each assistant engine (online Gemini, local Ollama)."""
+    from fastapi.responses import JSONResponse
+
+    from app.assistant.health import health
+    res = await health()
+    return JSONResponse(res, status_code=200 if res["status"] != "down" else 503)
 
 
 @app.exception_handler(LoginRequired)

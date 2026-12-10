@@ -80,6 +80,78 @@
     {% if my_rating.n %}<div class="mt-4 rounded-xl bg-gold/10 p-3 text-sm">{{ icon('star','w-4 h-4 inline text-gold') }} Les points y9aymouk <b>{{ my_rating.avg }}/5</b> ({{ my_rating.n }}){% for tg, n in my_rating.tags %} · {{ tg }}{% endfor %}<div class="text-xs text-muted mt-1">Ybenn lel points, ma ydakhelch fel score.</div></div>{% endif %}
   </section>
 
+  {% set T = jr.totals %}
+  {% set KL = {'money': ('Flous', 'wallet', 'bg-brand-100 text-brand'), 'points': ('No9at', 'star', 'bg-gold/15 text-[#9A6E00]'), 'referral': ('Parrainage', 'users', 'bg-[#E8F0FE] text-[#1A56DB]'), 'penalty': ('3o9ouba', 'flag', 'bg-danger/10 text-danger')} %}
+  <section id="journal" class="xl:col-span-3 card p-6" x-data="{ f: 'all', n: 10, open: {} }">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h2 class="font-bold text-lg flex items-center gap-2">{{ icon('bar-chart','w-5 h-5 text-brand') }} Journal kamel — kol dinar, kol no9ta, kol 3o9ouba</h2>
+        <p class="text-sm text-muted">Kol 7aja 3maltha mektouba lahna, m3a chnowa 3amlet: flous dakhla/kharja, no9at, parrainage, w 9addech 7arket el score. Kol bloc = mise à jour mte3 score, w ta7tou el 7ajet elli 7sabhom.</p>
+      </div>
+      <div class="flex flex-wrap gap-1.5 text-sm">
+        {% for key, lbl in [('all','Kol chay'),('money','Flous'),('points','No9at'),('referral','Parrainage'),('score','Score tbaddel'),('penalty','3o9oubat')] %}
+        <button type="button" class="chip h-8 px-3" :class="f === '{{ key }}' ? 'bg-brand text-white' : 'bg-white border border-line'" @click="f = '{{ key }}'; n = 10">{{ lbl }}</button>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="mt-4 grid grid-cols-2 lg:grid-cols-5 gap-3 text-sm">
+      <div class="rounded-2xl border border-line p-3"><div class="text-xs text-muted">Flous dakhlet</div><b class="text-brand-600 text-lg">+{{ '%.2f'|format(T.money_in / 1000) }} DT</b><div class="text-xs text-muted">kharjet −{{ '%.2f'|format(T.money_out / 1000) }} DT</div></div>
+      <div class="rounded-2xl border border-line p-3"><div class="text-xs text-muted">No9at rba7thom</div><b class="text-lg">+{{ T.pts_won }}</b>{% if T.pts_lost %}<div class="text-xs text-danger">−{{ T.pts_lost }} 3o9oubat</div>{% endif %}</div>
+      <div class="rounded-2xl border border-line p-3"><div class="text-xs text-muted">Parrainage</div><b class="text-lg">+{{ T.pts_ref }} no9ta</b><div class="text-xs text-muted">{{ T.n_ref }} m2akdin{% if T.n_ref_wait %} · {{ T.n_ref_wait }} testanna{% endif %}</div></div>
+      <div class="rounded-2xl border border-line p-3"><div class="text-xs text-muted">Score tla3</div><b class="text-brand-600 text-lg">+{{ T.score_up }}</b><div class="text-xs text-danger">hbat −{{ T.score_down }}</div></div>
+      <div class="rounded-2xl border border-line p-3 {{ 'bg-danger/5' if T.n_pen }}"><div class="text-xs text-muted">Blocs fihom 3o9ouba / hboot</div><b class="text-lg {{ 'text-danger' if T.n_pen }}">{{ T.n_pen }}</b><div class="text-xs text-muted">ichra7 kol wa7ed ta7t</div></div>
+    </div>
+
+    <div class="mt-5 space-y-3">
+      {% for g in jr.groups %}
+      {% set gi = loop.index0 %}
+      <div class="rounded-2xl border {{ 'border-danger/40' if g.penalty else 'border-line' }}"
+           x-show="(f === 'all' || {{ g.kinds|tojson|forceescape }}.includes(f)) && {{ gi }} < n + (f === 'all' ? 0 : 1000)">
+        <button type="button" class="w-full flex items-center gap-3 p-3 text-left" @click="open[{{ gi }}] = !open[{{ gi }}]">
+          <b class="w-14 shrink-0 text-center rounded-lg py-1 {{ 'bg-brand-100 text-brand-600' if (g.delta or 0) > 0 else ('bg-danger/10 text-danger' if (g.delta or 0) < 0 else 'bg-line/60 text-muted') }}">{{ ('+' if g.delta > 0 else '') ~ g.delta if g.delta is not none else ('Bdéya' if not g.open else '…') }}</b>
+          <div class="flex-1 min-w-0">
+            <div class="font-semibold truncate">{{ g.reason or 'Mise à jour' }}</div>
+            <div class="text-xs text-muted">{{ g.at.strftime('%d/%m/%Y %H:%M') }}{% if g.total is not none %} · score wala {{ g.total }}/100{% endif %} · {{ g.rows|length }} 7aja</div>
+          </div>
+          <div class="hidden sm:flex gap-1">{% for k in g.kinds if k in KL %}<span class="chip {{ KL[k][2] }}">{{ KL[k][0] }}</span>{% endfor %}</div>
+          <span class="text-muted transition" :class="open[{{ gi }}] && 'rotate-180'">{{ icon('chevron-down','w-4 h-4') }}</span>
+        </button>
+        <div x-show="open[{{ gi }}] || f !== 'all'" x-cloak class="border-t border-line px-3 pb-3">
+          {% if g.moved or g.new %}
+          <div class="mt-2 rounded-xl bg-brand-50 p-2.5 text-xs">
+            <b>Chnowa 7arrak el score:</b>
+            {% for k, dv in g.moved %}<span class="ml-1 {{ 'text-brand-600' if dv > 0 else 'text-danger' }}">{{ AX.get(k, k) }} {{ '+' if dv > 0 }}{{ dv }}</span>{{ ' ·' if not loop.last }}{% endfor %}
+            {% for k in g.new %}<span class="ml-1 text-brand">Axe jdid y7seb: {{ AX.get(k, k) }} (confiance {{ (g.confidence * 100)|int }} %)</span>{% endfor %}
+            {% if (g.delta or 0) < 0 %}<div class="mt-1 text-danger">Score hbat: {% if g.moved|selectattr(1, 'lt', 0)|list %}el axes elli fel a7mar houma sbab.{% else %}axe jdid dkhal y7seb (data jdida), mouch 3o9ouba.{% endif %}</div>{% endif %}
+          </div>
+          {% endif %}
+          <ul class="mt-1 divide-y divide-line text-sm">
+            {% for i in g.rows %}
+            <li class="py-2 flex items-start gap-3" x-show="f === 'all' || f === 'score' || f === '{{ i.kind }}'">
+              <span class="mt-0.5 w-8 h-8 shrink-0 rounded-full grid place-items-center {{ KL[i.kind][2] }}">{{ icon(KL[i.kind][1], 'w-4 h-4') }}</span>
+              <div class="flex-1 min-w-0">
+                <div class="font-medium">{{ i.title }}{% if i.status in ('pending','locked') %} <span class="chip bg-[#FFF4D6] text-[#9A6E00]">testanna</span>{% endif %}</div>
+                {% if i.detail and i.detail != i.title %}<div class="text-xs text-muted">{{ i.detail }}</div>{% endif %}
+                <div class="text-xs {{ 'text-danger' if i.penalty else 'text-muted' }}">{{ icon('help','w-3 h-3 inline') }} {{ i.why }}</div>
+              </div>
+              <div class="text-right shrink-0">
+                {% if i.money %}<div class="font-bold {{ 'text-brand-600' if i.money > 0 else 'text-ink' }}">{{ '+' if i.money > 0 }}{{ '%.2f'|format(i.money / 1000) }} DT</div>{% endif %}
+                {% if i.pts %}<div class="font-bold {{ 'text-danger' if i.pts < 0 else 'text-[#9A6E00]' }}">{{ '+' if i.pts > 0 }}{{ i.pts }} no9ta</div>{% endif %}
+                <div class="text-[11px] text-muted">{{ i.at.strftime('%d/%m %H:%M') }}</div>
+              </div>
+            </li>
+            {% else %}<li class="py-3 text-muted text-sm">Ma famma 7atta 7araka: el score tbaddel b el wa9t (data 9dima tkharjet men el 90 youm walla axe tbaddel).</li>{% endfor %}
+          </ul>
+        </div>
+      </div>
+      {% else %}<p class="py-6 text-center text-muted">Mazel ma famma 7atta 7araka.</p>{% endfor %}
+    </div>
+    <div class="mt-4 text-center" x-show="f === 'all' && n < {{ jr.groups|length }}">
+      <button type="button" class="btn btn-soft h-10 px-5 text-sm" @click="n += 15">Warri a9dem ({{ jr.groups|length }} bloc, {{ jr.n_items }} 7araka)</button>
+    </div>
+  </section>
+
   <section class="xl:col-span-3 card p-6">
     <h2 class="font-bold text-lg">Parcours d'inclusion</h2>
     <div class="mt-5 grid sm:grid-cols-2 lg:grid-cols-4 gap-4">

@@ -3,11 +3,18 @@
 {% block content %}
 <div class="max-w-md mx-auto">
   {% if sale.status == 'confirmed' %}
-  <div class="no-print rounded-2xl bg-brand-100 text-brand p-4 flex items-center gap-3 mb-4"><span class="w-9 h-9 rounded-full bg-brand text-white grid place-items-center">{{ icon('check','w-5 h-5',3) }}</span><b>Bi3a m2akda w mkhalsa!</b></div>
+  <div class="no-print rounded-2xl bg-brand-100 text-brand p-4 flex items-center gap-3 mb-4"><span class="w-9 h-9 rounded-full bg-brand text-white grid place-items-center">{{ icon('check','w-5 h-5',3) }}</span><b>{{ 'Bi3a m2akda w mkhalsa!' if sale.paid else 'Bi3a m2akda — el khlas testanna (dette)' }}</b></div>
   {% elif sale.status == 'flagged' %}
   <div class="no-print rounded-2xl bg-danger/10 text-danger p-4 mb-4"><b>{{ icon('shield','w-4 h-4 inline') }} En vérification TrustAI.</b> Ma tkhallsouch tawa: admin Raskl ychouf el vente.</div>
   {% elif sale.status == 'rejected' %}
-  <div class="no-print rounded-2xl bg-line p-4 mb-4"><b>Ticket batel / rejeté.</b></div>
+  <div class="no-print rounded-2xl bg-line p-4 mb-4"><b>Vente rejetée (admin).</b></div>
+  {% elif sale.status == 'cancelled' %}
+  <div class="no-print rounded-2xl bg-line p-4 mb-4"><b>Ticket mbattel.</b> {{ sale.point_note or '' }} <span class="text-muted">Bla 7atta pénalité 3al barbech.</span></div>
+  {% endif %}
+  {% if sale.status == 'confirmed' and not sale.paid %}{% set d = debt_now(sale) %}
+  <div class="no-print rounded-2xl bg-[#FFF4D6] text-[#7A5600] p-4 mb-4 text-sm">
+    <b>Dette: {{ d.rest|dt }} DT</b>{% if sale.paid_millimes %} (deja tkhalset {{ sale.paid_millimes|dt }} DT){% endif %} — délai <b>{{ d.due.strftime('%d/%m %H:%M') }}</b>{% if d.overdue %} <b class="text-danger">· FET EL DÉLAI</b>{% endif %}.
+    Prime d'attente tawa: {{ d.fee|dt }} DT ({{ (d.rate * 100)|round(1) }} %). Ki yetzed rasid el wallet, el dette titkhalles automatiquement.</div>
   {% endif %}
 
   <div class="card p-6 font-mono text-sm" id="receipt">
@@ -23,10 +30,11 @@
     {% endfor %}
     <div class="my-3 border-t border-dashed border-line"></div>
     <div class="flex justify-between font-bold text-base"><span>TOTAL</span><span>{{ sale.total_millimes|dt }} DT</span></div>
-    <div class="flex justify-between text-muted"><span>Paiement</span><span>{{ 'Wallet (simulé)' if sale.payment_method == 'wallet' else 'Espèces' }}</span></div>
+    <div class="flex justify-between text-muted"><span>Paiement</span><span>{{ 'Wallet (simulé)' if sale.payment_method == 'wallet' else 'Espèces' if sale.payment_method == 'cash' else 'Ba3d' }}{% if not sale.paid and sale.status == 'confirmed' %} · reste {{ (sale.total_millimes - (sale.paid_millimes or 0))|dt }}{% endif %}</span></div>
+    {% if sale.wait_fee_millimes %}<div class="flex justify-between text-muted"><span>Prime d'attente</span><span>+{{ sale.wait_fee_millimes|dt }}</span></div>{% endif %}
     {% for p in sale.participants %}{% set u = people[p.collector_id] %}
     <div class="flex justify-between text-muted"><span>{{ u.full_name }} ({{ p.share_pct }}%)</span><span>{{ (sale.total_millimes * p.share_pct // 100)|dt }}</span></div>
-    {% if u.insurance_opt_in and sale.payment_method == 'wallet' %}<div class="flex justify-between text-muted text-xs"><span>  dont assurance/kg</span><span>-{{ (insurance * p.share_pct // 100)|dt }}</span></div>{% endif %}
+    {% if u.insurance_opt_in and sale.payment_method == 'wallet' and sale.paid %}<div class="flex justify-between text-muted text-xs"><span>  dont assurance/kg</span><span>-{{ (insurance * p.share_pct // 100)|dt }}</span></div>{% endif %}
     {% endfor %}
     <div class="my-3 border-t border-dashed border-line"></div>
     <div class="flex items-center gap-3 font-sans">
@@ -36,7 +44,7 @@
   </div>
   <div class="mt-4 grid grid-cols-2 gap-3 no-print">
     <button onclick="window.print()" class="btn btn-soft h-12">{{ icon('bill','w-4 h-4') }} Imprimer</button>
-    <a href="/p#vente" class="btn btn-green h-12">{{ icon('plus','w-4 h-4') }} Bi3a jdida</a>
+    <a href="/p/sale/new" class="btn btn-green h-12">{{ icon('plus','w-4 h-4') }} Bi3a jdida</a>
   </div>
 </div>
 {% endblock %}

@@ -10,7 +10,7 @@ python-dotenv>=1.0
 
 # --- Database ---
 sqlalchemy>=2.0
-alembic>=1.13                # optional: migrations (create_all is enough for the hackathon)
+alembic>=1.13                
 
 # --- Security ---
 bcrypt>=4.1                  # PIN + password hashing
@@ -33,6 +33,10 @@ onnx>=1.16                   # only for scripts/train_material.py (exports the f
 
 # --- SMS via Windows Phone Link (optional, Windows only, SMS_MODE=phonelink) ---
 pywinauto>=0.6.8; sys_platform == "win32"
+
+# --- Assistant (Gemini via httpx; Claude optional) ---
+anthropic>=2.0
+pyyaml>=6.0
 
 # --- Tests ---
 pytest>=8.2

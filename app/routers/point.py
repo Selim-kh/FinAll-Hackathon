@@ -61,12 +61,15 @@ def dashboard(request: Request, user: User = Depends(guard), db: Session = Depen
     users = {u.id: u for u in db.scalars(select(User).where(User.id.in_(
         [p.collector_id for s in recent for p in s.participants])))}
     flagged = db.scalar(select(func.count(Sale.id)).where(Sale.point_id == point.id, Sale.status == "flagged"))
+    sales_svc.note_overdue(db, point)  # a debt past its deadline is written in the score history, with the reason
+    db.commit()
     from app.services import ratings
     loyalty = db.scalar(select(func.coalesce(func.sum(PointsLedger.amount), 0)).where(
         PointsLedger.user_id == user.id, PointsLedger.reason == "loyalty")) or 0
     return render(request, "point/dashboard.html", user=user, point=point, stats=stats, recent=recent, users=users,
                   flagged=flagged, rp=ratings.pending(db, user), my_rating=ratings.summary(db, user.id),
-                  ps=scoring.point_score(db, point), loyalty=loyalty, nav="home")
+                  ps=scoring.point_score(db, point), loyalty=loyalty, score_hist=scoring.history(db, user.id, 12)[::-1],
+                  overdue=sales_svc.overdue_debts(db, point), nav="home")
 
 
 @router.post("/rate/{sale_id}", dependencies=[Depends(verify_csrf)])
@@ -88,6 +91,11 @@ async def rate(sale_id: int, request: Request, user: User = Depends(guard), db: 
 
 # ------------------------------------------------------------------ POS: new sale
 
+@router.get("/sale/new")
+def sale_start(request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
+    return render(request, "point/sale_start.html", user=user, point=_point(db, user), active="sale")
+
+
 @router.post("/sale/new", dependencies=[Depends(verify_csrf)])
 async def sale_new(request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
     point = _point(db, user)
@@ -108,13 +116,15 @@ async def sale_new(request: Request, user: User = Depends(guard), db: Session = 
 def sale_view(sale_id: int, request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
     point = _point(db, user)
     sale = _sale(db, point, sale_id)
-    if sale.status in ("confirmed", "flagged", "rejected"):
+    if sale.status in ("confirmed", "flagged", "rejected", "cancelled"):
         return _back(f"/p/sale/{sale.id}/receipt")
     mats = sales_svc.materials(db)
     prices = sales_svc.prices(db, point.id)
     people = {u.id: u for u in db.scalars(select(User).where(User.id.in_([p.collector_id for p in sale.participants])))}
     return render(request, "point/sale.html", user=user, point=point, sale=sale, mats=mats, prices=prices,
-                  people=people, mat_by_id={m.id: m for m in mats}, nav="sale")
+                  people=people, mat_by_id={m.id: m for m in mats}, short=sales_svc.shortfall(db, sale),
+                  balance=sales_svc.point_balance(db, point), blocked=bool(sales_svc.overdue_debts(db, point)),
+                  wait_hours=sales_svc.WAIT_HOURS, nav="sale")
 
 
 @router.post("/sale/{sale_id}/settle", dependencies=[Depends(verify_csrf)])
@@ -123,11 +133,12 @@ async def sale_settle(sale_id: int, request: Request, user: User = Depends(guard
     sale = _sale(db, point, sale_id)
     form = await request.form()
     try:
-        sales_svc.settle(db, sale, form.get("method", ""))
+        principal, fee = sales_svc.settle(db, sale, form.get("method", ""))
         for p in sale.participants:
-            scoring.record(db, db.get(User, p.collector_id), f"Bi3a #{sale.id} tkhalset")
+            scoring.record(db, db.get(User, p.collector_id), f"Bi3a #{sale.id} tkhalset (+prime d'attente)")
         db.commit()
-        flash(request, f"Bi3a #{sale.id} tkhalset ({form.get('method')}).")
+        flash(request, f"Bi3a #{sale.id} tkhalset ({form.get('method')}): {principal / 1000:.3f} DT + prime "
+                       f"d'attente {fee / 1000:.3f} DT.")
     except sales_svc.SaleError as exc:
         db.rollback()
         flash(request, str(exc), "err")
@@ -164,18 +175,18 @@ async def sale_action(sale_id: int, action: str, request: Request, user: User = 
             except AuthError as exc:
                 flash(request, f"{collector.first_name}: {tr(exc.key, 'darija', **exc.kw)}", "err")
                 return _back(f"/p/sale/{sale.id}")
-            sales_svc.confirm_participant(db, sale, cid, "pin")
-            if sales_svc.all_confirmed(sale):
-                sales_svc.finalize(db, sale)
+            status = sales_svc.confirm(db, sale, cid, "pin", form.get("fallback") or None)
+            if status in ("confirmed", "flagged", "cancelled"):
                 db.commit()
+                if status == "cancelled":
+                    flash(request, "El barbech mcha l point ekher: ticket tbattel (bla pénalité 3lih).", "err")
                 return _back(f"/p/sale/{sale.id}/receipt")
         elif action == "cancel":
-            if sale.status in ("draft", "pending_confirmation"):
-                sale.status = "rejected"
-                audit.log(db, "sale_cancelled", actor_id=user.id, target_type="sale", target_id=sale.id)
-                db.commit()
-                flash(request, "Ticket tbattel.")
-                return _back("/p")
+            # a cancelled ticket is NOT a rejection: it never counts against the collector's reliability
+            sales_svc.cancel(db, sale, user.id, "Ticket mbattel men el point.")
+            db.commit()
+            flash(request, "Ticket tbattel.")
+            return _back("/p")
         db.commit()
     except (sales_svc.SaleError, images.PhotoError, ValueError) as exc:
         db.rollback()
@@ -527,6 +538,10 @@ async def wallet_action(action: str, request: Request, user: User = Depends(guar
             lines = [("Recharge (simulée)", amount)]
         else:
             scoring.record(db, collector, f"{'Dépôt' if action == 'cashin' else 'Retrait'} cash {amount / 1000:.2f} DT")
+        if action in ("recharge", "cashout"):  # money came in: debts to collectors are paid first
+            for s, principal, fee in sales_svc.auto_settle(db, point):
+                lines.append((f"Dette bi3a #{s.id} (+prime)", -(principal + fee)))
+                msg += f" · dette #{s.id} tkhalset"
         db.commit()
         money_done(request, msg, before, pw.balance_millimes, lines)
     except wallet_svc.WalletError as exc:

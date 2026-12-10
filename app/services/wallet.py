@@ -141,6 +141,9 @@ JAR_KINDS = {  # cha9a9a types: (label, icon)
 }
 
 
+GOAL_POINTS = 20  # loyalty points when a real cha9a9a reaches its goal (never in the financial score)
+
+
 def save_to_goal(db: Session, user: User, goal: SavingsGoal, amount: int) -> int:
     """Put money in the cha9a9a: it leaves the spendable balance and stays locked until the goal is reached."""
     if goal.user_id != user.id or goal.status != "active":
@@ -154,6 +157,11 @@ def save_to_goal(db: Session, user: User, goal: SavingsGoal, amount: int) -> int
     w.savings_millimes += amount
     if goal.saved_millimes >= goal.target_millimes:
         goal.status = "done"
+        # loyalty points only for a real goal (>= 20 DT, kept >= 30 days): tiny jars filled in a day earn nothing
+        from app.models import PointsLedger
+        from app.services.scoring import is_real_goal
+        if is_real_goal(goal, datetime.now()):
+            db.add(PointsLedger(user_id=user.id, amount=GOAL_POINTS, reason="goal", ref_id=goal.id))
     audit.log(db, "savings_in", actor_id=user.id, target_type="goal", target_id=goal.id, amount=amount)
     return amount
 

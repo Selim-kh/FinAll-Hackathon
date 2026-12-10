@@ -232,3 +232,5 @@ Trois supports partagent les mêmes comptes : **l'app téléphone** (collecteur)
 | Quel premier pas ? | Un pilote dans un quartier avec quelques points et une institution partenaire |
 
 **Slogan :** *Raskl — chaque collecte construit un avenir.* Raskl: khedmtek 3andha 9ima
+
+> **Suite :** chiffres du modèle économique, feuille de route du pilote avec KPI et script du pitch dans [RaskL — Dossier commercial](RaskL%20—%20Dossier%20commercial.md).

@@ -16,7 +16,7 @@ class Sale(TimestampMixin, Base):
     created_by_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     channel: Mapped[str] = mapped_column(String(10), default="point")  # point|phone|offline|paper
     status: Mapped[str] = mapped_column(String(24), default="draft")
-    # draft|pending_confirmation|confirmed|flagged|rejected
+    # draft|pending_confirmation|confirmed|flagged|rejected (admin, fraud)|cancelled (no penalty)|declared|refused
     total_millimes: Mapped[int] = mapped_column(Integer, default=0)
     payment_method: Mapped[str | None] = mapped_column(String(8))  # cash|wallet
     paid: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -30,6 +30,13 @@ class Sale(TimestampMixin, Base):
     point_note: Mapped[str | None] = mapped_column(String(300))  # refusal reason / agent remark
     lat: Mapped[float | None] = mapped_column(Float)
     lng: Mapped[float | None] = mapped_column(Float)
+    # the point's wallet could not pay everything: what the collector chose (partial|wait|cash|elsewhere),
+    # how much is already paid, the deadline, and the waiting bonus the point paid on top
+    fallback: Mapped[str | None] = mapped_column(String(10))
+    paid_millimes: Mapped[int] = mapped_column(Integer, default=0)
+    due_at: Mapped[datetime | None] = mapped_column(DateTime)
+    wait_fee_millimes: Mapped[int] = mapped_column(Integer, default=0)
+    overdue_noted: Mapped[bool] = mapped_column(Boolean, default=False)
 
     items: Mapped[list["SaleItem"]] = relationship(cascade="all, delete-orphan")
     participants: Mapped[list["SaleParticipant"]] = relationship(cascade="all, delete-orphan")

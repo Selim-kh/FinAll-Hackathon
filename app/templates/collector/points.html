@@ -57,7 +57,7 @@
     <div class="mt-2 divide-y divide-line text-sm">
       {% for r in rows %}
       <div class="flex items-center justify-between py-2.5">
-        <span>{{ {'sale':'Bi3a m2akda','welcome':'Mar7ba (bienvenue)','gift':'Hdiya (0 no9ta mna9sa)','report_sanction':'Sanction signalement','referral':'Parrainage','duo':'Duo','reward':'Cadeau','group':'Groupe','campaign':'Campagne','point_onboard':'Inscription point'}.get(r.reason, r.reason) }}
+        <span>{{ {'sale':'Bi3a m2akda','welcome':'Mar7ba (bienvenue)','gift':'Hdiya (0 no9ta mna9sa)','report_sanction':'Sanction signalement','referral':'Parrainage','duo':'Duo','reward':'Cadeau','group':'Groupe','campaign':'Campagne','point_onboard':'Inscription point','goal':'Hadaf twesel (cha9a9a)','wait':'Stannit el khlas'}.get(r.reason, r.reason) }}
           <span class="text-muted text-xs ml-1">{{ r.created_at.strftime('%d/%m %H:%M') }}</span>
           {% if r.status in ('pending', 'locked') %}<span class="chip bg-[#FFF4D6] text-[#9A6E00] ml-1">{{ 'msakra 7atta awel bi3a' if r.status == 'locked' else 'en attente' }}</span>{% endif %}</span>
         <b class="{{ 'text-brand-600' if r.amount > 0 else 'text-danger' }}">{{ '+' if r.amount > 0 }}{{ r.amount }}</b>

@@ -137,3 +137,18 @@ def test_otp_status_and_resend_cooldown(client):
     # too early: same code, no new SMS
     r = client.post("/auth/otp/resend", headers=h)
     assert first in r.text
+
+
+def test_old_code_still_works_after_resend(client, monkeypatch):
+    """Phone Link can deliver the 1st SMS late: after « Ab3ath marra okhra » both codes must work."""
+    from app.services import sms
+    monkeypatch.setattr(sms, "RESEND_AFTER_SECONDS", 0)
+    h = csrf(client)
+    r = client.post("/auth/register", headers=h, data={
+        "role": "collector", "full_name": "Late Sms", "phone": "22555555", "birth_date": "1990-01-01",
+        "governorate": "Tunis", "heard_from": "social", "collector_profile": "main", "main_goal": "family"})
+    first = re.search(r"tracking-\[\.3em\] ml-1\">(\d{6})<", r.text).group(1)
+    r = client.post("/auth/otp/resend", headers=h)
+    second = re.search(r"tracking-\[\.3em\] ml-1\">(\d{6})<", r.text).group(1)
+    r = client.post("/auth/otp/verify", headers=h, data={"otp": f" {first[:3]} {first[3:]} "})  # spaces are ignored
+    assert "pin" in r.text.lower() and "mouch s7i7" not in r.text

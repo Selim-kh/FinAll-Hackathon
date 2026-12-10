@@ -1,63 +1,139 @@
 {% extends "base_app.html" %}
 {% block title %}{{ t('side_voice') }} — Raskl{% endblock %}
 {% block content %}
-<div class="max-w-3xl mx-auto" x-data="voiceAssistant()">
-  <div class="card p-6 sm:p-8 text-center bg-gradient-to-b from-white to-brand-50">
-    <img src="/static/img/robot.svg" class="w-32 mx-auto float" alt="">
-    <h1 class="mt-2 text-2xl font-bold">Mosa3dek edhaki</h1>
-    <p class="text-muted">Ehki bel darija, bel 3arbi walla bel fransi. Ken fiha flous, nes2lek el PIN.</p>
+{# Messenger-style layout: header on top, messages scroll in the middle, the input bar always stays at the bottom. #}
+<div class="w-full flex flex-col card overflow-hidden
+            h-[calc(100dvh-78px-96px)] lg:h-[calc(100dvh-78px-32px)]"
+     x-data="raskAssistant()" x-init="init()">
 
-    <button @click="listen()" :class="listening ? 'bg-danger ring-danger/20 animate-pulse' : 'bg-brand ring-brand-100'"
-            class="mt-6 w-24 h-24 rounded-full text-white grid place-items-center mx-auto shadow-xl ring-[12px] transition" aria-label="Ehki">
-      {{ icon('mic','w-10 h-10') }}
-    </button>
-    <p class="mt-3 text-sm text-muted" x-text="listening ? 'Nesma3ek...' : (supported ? 'Enzel w ehki' : 'El micro mouch disponible: ekteb lta7t')"></p>
-
-    <form class="mt-6 flex gap-2" @submit.prevent="send(text)">
-      <input x-model="text" class="field" placeholder="« 9addech 3andi fel compte »">
-      <button class="btn btn-green px-5 shrink-0">{{ icon('send','w-4 h-4') }}</button>
-    </form>
-    <div class="mt-3 flex flex-wrap gap-2 justify-center">
-      {% for ex in ['9addech 3andi fel compte','n7eb nkhalles factourat el STEG','n7eb nlem 30 dinar','bi3t 3achra kilo plastique','score mte3i','win nal9a karton'] %}
-      <button class="chip bg-white border border-line py-1.5 px-3 text-sm" @click="send('{{ ex }}')">« {{ ex }} »</button>
-      {% endfor %}
+  {# --- header --- #}
+  <div class="flex items-center gap-3 px-4 py-3 border-b border-line bg-white">
+    <span class="w-10 h-10 shrink-0 rounded-full bg-brand-50 grid place-items-center overflow-hidden">
+      <img src="/static/img/robot.svg" class="w-9 h-9" alt="">
+    </span>
+    <div class="min-w-0 flex-1">
+      <h1 class="font-bold text-ink leading-tight">Mosa3dek edhaki</h1>
+      <p class="text-xs text-muted truncate" x-text="busy ? 'Yekteb...' : 'Ehki walla ekteb · flous = PIN mte3ek'"></p>
     </div>
+    <button class="w-9 h-9 rounded-full border border-line text-muted grid place-items-center hover:text-brand"
+            title="Ebda men jdid" aria-label="Ebda men jdid" @click="reset()">{{ icon('refresh','w-4 h-4') }}</button>
   </div>
 
-  <div class="mt-5 space-y-3">
+  {# --- messages --- #}
+  <div class="flex-1 overflow-y-auto px-3 sm:px-4 py-4 space-y-3 bg-[#F7FAF8]" x-ref="scroller">
     <template x-for="m in log" :key="m.id">
       <div class="flex" :class="m.me ? 'justify-end' : 'justify-start'">
-        <div class="max-w-[85%] rounded-2xl px-4 py-3 shadow-sm" :class="m.me ? 'bg-brand text-white rounded-br-sm' : 'bg-white border border-line rounded-bl-sm'">
-          <p x-text="m.text"></p>
-          <template x-if="m.meta"><p class="mt-1 text-xs opacity-70" x-text="m.meta"></p></template>
-          <template x-if="m.action"><a :href="m.action.href" class="mt-3 btn btn-green h-10 px-4 text-sm" x-text="m.action.label + ' →'"></a></template>
+        <div class="max-w-[85%] lg:max-w-[70%] rounded-2xl px-4 py-2.5 shadow-sm text-[15px] leading-snug"
+             :class="m.me ? 'bg-brand text-white rounded-br-sm' : (m.ok ? 'bg-brand-50 border border-brand-100 rounded-bl-sm' : 'bg-white border border-line rounded-bl-sm')">
+          <p class="whitespace-pre-line" x-text="m.text"></p>
+
+          <template x-for="a in (m.actions || [])" :key="a.id">
+            <div class="mt-3 rounded-xl border border-line bg-white p-3 text-ink" x-show="!a.closed">
+              <p class="text-sm font-semibold flex items-center gap-2">{{ icon('lock','w-4 h-4 text-brand') }} <span x-text="a.summary"></span></p>
+              <p class="mt-1 text-xs text-muted">Akked bel code serri mte3ek. Ma ta3ti el PIN l 7ad.</p>
+              <div class="mt-3 flex items-center gap-2">
+                <input type="password" inputmode="numeric" maxlength="6" autocomplete="off" x-model="a.pin"
+                       @keydown.enter.prevent="confirm(a)" class="field w-28 text-center tracking-[.4em]" placeholder="••••">
+                <button class="btn btn-green h-11 px-4 text-sm" :disabled="a.busy || (a.pin || '').length < 4" @click="confirm(a)">Akked</button>
+                <button class="btn btn-soft h-11 px-3 text-sm" :disabled="a.busy" @click="cancel(a)">Batel</button>
+              </div>
+              <p class="mt-2 text-xs text-danger" x-show="a.error" x-text="a.error"></p>
+            </div>
+          </template>
+
+          <template x-for="l in (m.links || [])" :key="l.href">
+            <a :href="l.href" class="mt-2 mr-2 inline-flex items-center rounded-full bg-brand-50 text-brand font-semibold text-sm px-3 py-1.5 hover:bg-brand-100" x-text="l.label + ' →'"></a>
+          </template>
         </div>
       </div>
     </template>
+    <div x-show="busy" x-cloak class="flex justify-start">
+      <div class="rounded-2xl rounded-bl-sm bg-white border border-line px-4 py-3 flex gap-1">
+        <span class="w-2 h-2 rounded-full bg-muted/60 animate-bounce"></span>
+        <span class="w-2 h-2 rounded-full bg-muted/60 animate-bounce [animation-delay:.15s]"></span>
+        <span class="w-2 h-2 rounded-full bg-muted/60 animate-bounce [animation-delay:.3s]"></span>
+      </div>
+    </div>
+  </div>
+
+  {# --- input bar (always visible) --- #}
+  <div class="border-t border-line bg-white px-3 pt-2 pb-3">
+    <div class="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1 [scrollbar-width:none]" x-show="log.length <= 2 && !busy">
+      {% for ex in ['9addech 3andi fel compte','9addech rbe7t had chhar','khallasli factourat dhaw','kadech lezemni bech na5ou crédit','assurance mte3i'] %}
+      <button class="shrink-0 rounded-full border border-line bg-white px-3 py-1.5 text-xs text-ink hover:border-brand hover:text-brand" @click="send('{{ ex }}')">{{ ex }}</button>
+      {% endfor %}
+    </div>
+    <form class="flex items-center gap-2" @submit.prevent="send(text)">
+      <button type="button" @click="listen()" :disabled="busy || !supported" :title="supported ? 'Ehki' : 'El micro mouch disponible'"
+              :class="listening ? 'bg-danger text-white animate-pulse' : 'bg-brand-50 text-brand'"
+              class="w-11 h-11 shrink-0 rounded-full grid place-items-center disabled:opacity-40" aria-label="Ehki">
+        {{ icon('mic','w-5 h-5') }}
+      </button>
+      <input x-model="text" x-ref="input" :disabled="busy" autocomplete="off"
+             class="flex-1 min-w-0 h-11 rounded-full border border-line bg-[#F7FAF8] px-4 text-[15px] outline-none focus:border-brand focus:bg-white"
+             :placeholder="listening ? 'Nesma3ek...' : 'Ekteb hna...'">
+      <button class="w-11 h-11 shrink-0 rounded-full bg-brand text-white grid place-items-center disabled:opacity-40"
+              :disabled="busy || !text.trim()" aria-label="Ab3ath">{{ icon('send','w-5 h-5') }}</button>
+    </form>
+    {% if not llm %}
+    <p class="mt-2 text-[11px] text-muted text-center">Mode local (sans IA générative) : ajoute <code>GEMINI_API_KEY</code> dans <code>.env</code>.</p>
+    {% endif %}
   </div>
 </div>
+<script src="/static/js/arabizi.js"></script>
 <script>
-function voiceAssistant() {
+function raskAssistant() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const csrf = '{{ csrf_token }}';
+  const post = (url, data) => fetch(url, {method: 'POST', body: new URLSearchParams({...data, csrf_token: csrf}),
+                                          headers: {'X-CSRF-Token': csrf}}).then(r => r.json());
   return {
-    supported: !!SR, listening: false, text: '', log: [], n: 0,
+    supported: !!SR, listening: false, busy: false, text: '', n: 0,
+    log: {{ chat_log | tojson }},
+    init() {
+      this.log = this.log.map(m => ({...m, id: ++this.n}));
+      if (!this.log.length) this.log.push({id: ++this.n, me: false, text: 'Aslema {{ user.first_name }}! Chnowa nnajem n3awnek elyoum?'});
+      this.$nextTick(() => { this.scroll(); this.$refs.input && this.$refs.input.focus(); });
+    },
+    scroll() { const s = this.$refs.scroller; if (s) s.scrollTo({top: s.scrollHeight, behavior: 'smooth'}); },
     listen() {
-      if (!SR) return;
+      if (!SR || this.busy) return;
       const r = new SR(); r.lang = 'ar-TN'; r.interimResults = false;
-      r.onresult = e => { this.send(e.results[0][0].transcript); };
+      r.onresult = e => { this.send(window.toArabizi(e.results[0][0].transcript)); };
       r.onend = () => { this.listening = false; };
       r.onerror = () => { this.listening = false; };
       this.listening = true; r.start();
     },
     async send(t) {
-      t = (t || '').trim(); if (!t) return;
-      this.log.push({id: ++this.n, me: true, text: t}); this.text = '';
-      const body = new URLSearchParams({text: t, csrf_token: '{{ csrf_token }}'});
-      const res = await fetch('/c/voice/parse', {method: 'POST', body, headers: {'X-CSRF-Token': '{{ csrf_token }}'}});
-      const data = await res.json();
-      this.log.push({id: ++this.n, me: false, text: data.reply, action: data.action,
-                     meta: data.intent !== 'other' ? `intention: ${data.intent} · confiance ${Math.round(data.confidence*100)} %` : ''});
-      raskl.say(data.reply);
+      t = (t || '').trim(); if (!t || this.busy) return;
+      this.log.push({id: ++this.n, me: true, text: t}); this.text = ''; this.busy = true;
+      this.$nextTick(() => this.scroll());
+      try {
+        const d = await post('/c/assistant/chat', {text: t});
+        this.log.push({id: ++this.n, me: false, text: d.reply, links: d.links || [],
+                       actions: (d.actions || []).map(a => ({...a, pin: '', busy: false, error: '', closed: false}))});
+        raskl.say(d.reply);
+      } catch (e) {
+        this.log.push({id: ++this.n, me: false, text: 'Famma mochkla fel connexion. 3awed ba3d chwaya.'});
+      }
+      this.busy = false;
+      this.$nextTick(() => { this.scroll(); this.$refs.input && this.$refs.input.focus(); });
+    },
+    async confirm(a) {
+      a.busy = true; a.error = '';
+      const d = await post('/c/assistant/confirm', {action_id: a.id, pin: a.pin});
+      a.busy = false; a.pin = '';
+      if (d.ok) { a.closed = true; this.log.push({id: ++this.n, me: false, ok: true, text: '✅ ' + d.message}); raskl.say(d.message); this.$nextTick(() => this.scroll()); }
+      else a.error = d.error;
+    },
+    async cancel(a) {
+      await post('/c/assistant/cancel', {action_id: a.id});
+      a.closed = true; this.log.push({id: ++this.n, me: false, text: 'Behi, batalna el 3amaliya.'});
+      this.$nextTick(() => this.scroll());
+    },
+    async reset() {
+      await post('/c/assistant/reset', {});
+      this.log = [{id: ++this.n, me: false, text: 'Aslema {{ user.first_name }}! Chnowa nnajem n3awnek elyoum?'}];
     }
   };
 }

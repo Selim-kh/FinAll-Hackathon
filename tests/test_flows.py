@@ -53,8 +53,9 @@ def test_collector_pages(client):
 def test_point_pos_full_flow(client):
     login(client, "point", identifier="71000001", pin="4321")
     for url in ("/p", "/p/collectors", "/p/collectors/new", "/p/prices", "/p/history", "/p/history.csv",
-                "/p/collectors/search?q=Ahm", "/p/cards/B-10452/print"):
+                "/p/collectors/search?q=Ahm", "/p/cards/B-10452/print", "/p/sale/new"):
         assert client.get(url).status_code == 200, url
+    assert "Ebda" in client.get("/p/sale/new").text  # « Bi3a jdida » is its own page, not the dashboard
     with SessionLocal() as db:
         ahmed = db.scalar(select(User).where(User.full_name == "Ahmed Ben Salah"))
         before = db.scalar(select(Wallet).where(Wallet.user_id == ahmed.id)).balance_millimes

@@ -206,6 +206,10 @@ async def report_decide(rid: int, decision: str, request: Request, user: User = 
     if decision == "founded":
         target = db.get(User, r.target_id)
         scoring.record(db, target, f"Signalement fondé #{r.id}")
+        if target.role == "point":
+            pt = db.scalar(select(CollectionPoint).where(CollectionPoint.owner_user_id == target.id))
+            if pt:
+                scoring.record_point(db, pt, f"Pénalité: signalement fondé #{r.id}")
     db.commit()
     flash(request, "Fondé: -%d points + impact score fiabilité." % REPORT_PENALTY if decision == "founded"
           else "Non fondé: aucun impact.")

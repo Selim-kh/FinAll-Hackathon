@@ -1,0 +1,19 @@
+<section id="vente" class="mt-5 rounded-3xl bg-gradient-to-br from-brand to-brand-600 text-white p-6 sm:p-8 shadow-xl shadow-brand/20" x-data>
+  <div class="grid lg:grid-cols-[1fr_auto] gap-6 items-center">
+    <div>
+      <h2 class="text-2xl sm:text-3xl font-extrabold flex items-center gap-3">{{ icon('scale','w-8 h-8') }} Bi3a jdida</h2>
+      <p class="text-white/80 mt-1">Scanni el QR walla ekteb code el carte / telifoun mta3 el barbech.</p>
+      <form method="post" action="/p/sale/new" class="mt-5 flex flex-col sm:flex-row gap-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="client_uuid" :value="crypto.randomUUID ? crypto.randomUUID() : ''">
+        <input id="pos-id" name="identifier" class="field !bg-white text-ink text-xl font-semibold !h-14" placeholder="B-10452 walla 22 000 001" autofocus>
+        <button type="button" class="btn bg-white/15 hover:bg-white/25 h-14 px-5" onclick="raskQr.open('pos-id', true)">{{ icon('qr','w-5 h-5') }} Scan</button>
+        <button class="btn bg-white text-brand h-14 px-7 text-lg hover:bg-brand-50" {{ 'disabled' if not point.verified }}>Ebda {{ icon('arrow-right','w-5 h-5') }}</button>
+      </form>
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+      <a href="/p/collectors/new" class="rounded-2xl bg-white/10 hover:bg-white/20 p-4 text-center"><span class="mx-auto w-11 h-11 rounded-full bg-white/15 grid place-items-center">{{ icon('user','w-5 h-5') }}</span><b class="block mt-2 text-sm">Sajjel barbech<br>bla telifoun</b></a>
+      <a href="/p/collectors" class="rounded-2xl bg-white/10 hover:bg-white/20 p-4 text-center"><span class="mx-auto w-11 h-11 rounded-full bg-white/15 grid place-items-center">{{ icon('card','w-5 h-5') }}</span><b class="block mt-2 text-sm">Carte tadhya3et<br>/ barbecha</b></a>
+    </div>
+  </div>
+</section>
