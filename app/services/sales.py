@@ -3,6 +3,7 @@
 All side effects of a confirmed sale happen in ONE DB transaction: wallet credit, insurance contribution,
 advance repayment, points (pending if medium risk), eco ledger, referral bonus, score snapshot, audit.
 """
+import math
 import uuid
 from datetime import datetime, timedelta
 
@@ -13,6 +14,7 @@ from app.models import (Advance, Card, CollectionPoint, EcoLedger, InsuranceCont
                         PointsLedger, Referral, Sale, SaleItem, SaleParticipant, User)
 from app.services import audit, fraud, scoring
 from app.services.accounts import find_by_identifier
+from app.services.insights import WAIT_HOURS, due_of
 from app.services.wallet import WalletError, get_wallet, money, post
 
 SALE_POINTS = 10                # reward points per confirmed sale (illustrative)
@@ -20,6 +22,17 @@ INSURANCE_MILLIMES_PER_KG = 5   # micro-insurance per kg (opt-in)
 BONUS = {"individual": (50, 20), "duo_new": (70, 40), "duo_members": (10, 10)}  # (sponsor/member, newcomer)
 POINT_ONBOARD = 30
 LOYALTY_BONUS = 15  # point owner: a collector came back a 3rd time within 30 days (once a month per collector)
+# The point's wallet cannot pay the whole sale: the COLLECTOR chooses (PIN) what happens.
+#   partial   -> the point pays what it has now, the rest becomes a debt
+#   wait      -> the whole sale becomes a debt
+#   cash      -> the point pays cash now (less good for the point's score than wallet)
+#   elsewhere -> ticket cancelled, the collector goes to another point (no penalty for him)
+# A debt has a deadline (WAIT_HOURS) and the point pays a waiting bonus on top, per started day.
+FALLBACKS = ("partial", "wait", "cash", "elsewhere")
+WAIT_RATE_PER_DAY = 0.005   # 0.5 % of the amount still due, per started day
+WAIT_RATE_CAP = 0.03        # at most 3 %
+WAIT_POINTS_PER_DAY = 5     # loyalty points offered by Raskl for waiting (never in the financial score)
+WAIT_POINTS_CAP = 15
 
 
 class SaleError(Exception):
@@ -101,8 +114,8 @@ def remove_item(db: Session, sale: Sale, item_id: int) -> None:
 
 def submit(db: Session, sale: Sale, payment_method: str = "wallet") -> None:
     _editable(sale)
-    if payment_method not in ("cash", "wallet", "later"):
-        raise SaleError("A5tar cash, wallet walla nkhalles ba3d.")
+    if payment_method not in ("cash", "wallet"):
+        raise SaleError("A5tar wallet walla cash.")
     sale.payment_method = payment_method
     if not sale.participants:
         raise SaleError("Zid el barbech (code carte walla telifoun).")
@@ -149,18 +162,192 @@ def finalize(db: Session, sale: Sale) -> None:
     _apply_confirmed(db, sale)
 
 
-def _point_pays(db: Session, sale: Sale, point: CollectionPoint, now: datetime) -> None:
+def point_balance(db: Session, point: CollectionPoint) -> int:
+    return get_wallet(db, db.get(User, point.owner_user_id)).balance_millimes
+
+
+def _point_pays(db: Session, sale: Sale, point: CollectionPoint, now: datetime, amount: int,
+                label: str | None = None) -> None:
     """Wallet payment = real transfer: the point's wallet pays the collectors (never money from nowhere)."""
-    owner = db.get(User, point.owner_user_id)
-    pw = get_wallet(db, owner)
-    if pw.balance_millimes < sale.total_millimes:
+    pw = get_wallet(db, db.get(User, point.owner_user_id))
+    if pw.balance_millimes < amount:
         raise SaleError(f"Rasid wallet el point ma ykaffich ({money(pw.balance_millimes)} DT /"
-                        f" {money(sale.total_millimes)} DT). Khallas cash, walla « nkhalles ba3d », walla recharge.")
+                        f" {money(amount)} DT).")
     try:
-        post(db, pw, "sale_payout", -sale.total_millimes, f"Khlast bi3a #{sale.id}", "sale", sale.id, when=now,
+        post(db, pw, "sale_payout", -amount, label or f"Khlast bi3a #{sale.id}", "sale", sale.id, when=now,
              cap=False)
     except WalletError as exc:
         raise SaleError(str(exc)) from None
+
+
+def _credit_one(db: Session, sale: Sale, user: User, share_pct: int, chunk: int, label: str, now: datetime) -> None:
+    """Credit a collector's part of `chunk` (all or part of the sale), with the per-kg insurance and the advance
+    repayment taken in proportion of what is really paid."""
+    w = get_wallet(db, user)
+    amount = round(chunk * share_pct / 100)
+    if not amount:
+        return
+    post(db, w, "sale_credit", amount, label, "sale", sale.id, when=now)
+    if user.insurance_opt_in and sale.total_millimes:
+        total_kg = sum(i.weight_g for i in sale.items) / 1000
+        prem = round(INSURANCE_MILLIMES_PER_KG * total_kg * share_pct / 100 * chunk / sale.total_millimes)
+        if prem:
+            post(db, w, "insurance", -prem, "Assurance bel kilo", "sale", sale.id, when=now)
+            db.add(InsuranceContrib(user_id=user.id, sale_id=sale.id, millimes=prem))
+    adv = db.scalar(select(Advance).where(Advance.user_id == user.id, Advance.status == "active"))
+    if adv:
+        repay = min(adv.remaining_millimes, amount * adv.retain_pct // 100)
+        if repay:
+            post(db, w, "advance_repay", -repay, "Tasbi9a: 20 % men el bi3a", "advance", adv.id, when=now)
+            adv.remaining_millimes -= repay
+            if adv.remaining_millimes <= 0:
+                adv.status = "repaid"
+
+
+# ------------------------------------------------------------------ the point cannot pay everything
+
+def shortfall(db: Session, sale: Sale) -> int:
+    """Millimes missing in the point's wallet to pay this sale now (0 = it can pay)."""
+    if sale.payment_method != "wallet" or sale.status != "pending_confirmation":
+        return 0
+    return max(0, sale.total_millimes - point_balance(db, db.get(CollectionPoint, sale.point_id)))
+
+
+def overdue_debts(db: Session, point: CollectionPoint, now: datetime | None = None) -> list[Sale]:
+    now = now or datetime.now()
+    rows = db.scalars(select(Sale).where(Sale.point_id == point.id, Sale.status == "confirmed",
+                                         Sale.paid.is_(False))).all()
+    return [s for s in rows if due_of(s) and due_of(s) < now]
+
+
+def choose_fallback(db: Session, sale: Sale, choice: str) -> None:
+    if choice not in FALLBACKS:
+        raise SaleError("A5tar: nestanna, cash, walla point ekher.")
+    point = db.get(CollectionPoint, sale.point_id)
+    if choice in ("partial", "wait") and overdue_debts(db, point):
+        raise SaleError("El point hedha 3andou dyoun fet délai-hom: ma ynajjemch ykhallsek ba3d. "
+                        "A5tar cash walla point ekher.")
+    if choice == "partial" and point_balance(db, point) <= 0:
+        choice = "wait"
+    sale.fallback = choice
+    if choice == "cash":
+        sale.payment_method = "cash"
+    audit.log(db, "sale_fallback", target_type="sale", target_id=sale.id, choice=choice)
+
+
+def cancel(db: Session, sale: Sale, actor_id: int | None, reason: str, lack_of_funds: bool = False) -> None:
+    """Cancelled ticket: never counted against the collector (it is not a fraud rejection)."""
+    if sale.status not in ("draft", "pending_confirmation"):
+        raise SaleError("El ticket hedha ma3adech yetbattel.")
+    sale.status = "cancelled"
+    sale.point_note = reason[:300]
+    audit.log(db, "sale_cancelled", actor_id=actor_id, target_type="sale", target_id=sale.id,
+              lack_of_funds=lack_of_funds)
+    if lack_of_funds:
+        point = db.get(CollectionPoint, sale.point_id)
+        scoring.record_point(db, point, f"Bi3a #{sale.id} t5asret: rasid wallet ma ykaffich "
+                                        f"({sale.total_millimes / 1000:.2f} DT)")
+
+
+def confirm(db: Session, sale: Sale, collector_id: int, method: str, choice: str | None = None) -> str:
+    """PIN already checked. If the point cannot pay, the collector's choice comes with his PIN."""
+    if sale.status != "pending_confirmation":
+        raise SaleError("El vente hedhi mouch f attente de confirmation.")
+    if not any(p.collector_id == collector_id for p in sale.participants):
+        raise SaleError("Mouch participant f el ticket.")
+    if shortfall(db, sale) > 0 and not sale.fallback:
+        if not choice:
+            raise SaleError("Rasid wallet el point ma ykaffich: a5tar 9bal (nestanna, cash walla point ekher).")
+        choose_fallback(db, sale, choice)
+    if sale.fallback == "elsewhere":
+        cancel(db, sale, collector_id, "El barbech mcha l point ekher: rasid wallet el point ma ykaffich.",
+               lack_of_funds=True)
+        return "cancelled"
+    confirm_participant(db, sale, collector_id, method)
+    if all_confirmed(sale):
+        finalize(db, sale)
+    return sale.status
+
+
+def wait_rate(sale: Sale, now: datetime) -> float:
+    start = sale.confirmed_at or now
+    days = max(1, math.ceil((now - start).total_seconds() / 86400))
+    return min(WAIT_RATE_CAP, WAIT_RATE_PER_DAY * days)
+
+
+def debt_now(sale: Sale, now: datetime | None = None) -> dict:
+    """What the point owes right now: rest, waiting bonus, total, deadline."""
+    now = now or datetime.now()
+    rest = max(0, sale.total_millimes - (sale.paid_millimes or 0))
+    rate = wait_rate(sale, now)
+    fee = round(rest * rate)
+    due = due_of(sale)
+    return {"rest": rest, "rate": rate, "fee": fee, "total": rest + fee, "due": due,
+            "overdue": bool(due and due < now)}
+
+
+def _pay_debt(db: Session, sale: Sale, point: CollectionPoint, available: int, now: datetime) -> tuple[int, int]:
+    """Pay as much of the debt as `available` allows from the point's wallet (rest + bonus, in proportion)."""
+    rest = sale.total_millimes - (sale.paid_millimes or 0)
+    rate = wait_rate(sale, now)
+    principal = rest if available >= rest + round(rest * rate) else int(available / (1 + rate))
+    if principal <= 0:
+        return 0, 0
+    fee = round(principal * rate)
+    _point_pays(db, sale, point, now, principal + fee, f"Khlas dette bi3a #{sale.id} (+prime {fee / 1000:.3f})")
+    for p in sale.participants:
+        user = db.get(User, p.collector_id)
+        _credit_one(db, sale, user, p.share_pct, principal, f"Khlas bi3a #{sale.id} – {point.name}", now)
+        bonus = round(fee * p.share_pct / 100)
+        if bonus:
+            post(db, get_wallet(db, user), "wait_bonus", bonus, f"Prime d'attente bi3a #{sale.id}", "sale",
+                 sale.id, when=now)
+    sale.paid_millimes = (sale.paid_millimes or 0) + principal
+    sale.wait_fee_millimes = (sale.wait_fee_millimes or 0) + fee
+    if sale.paid_millimes >= sale.total_millimes:
+        _finish_debt(db, sale, now)
+    return principal, fee
+
+
+def _finish_debt(db: Session, sale: Sale, now: datetime) -> None:
+    sale.paid, sale.paid_at = True, now
+    days = max(1, math.ceil((now - (sale.confirmed_at or now)).total_seconds() / 86400))
+    pts = min(WAIT_POINTS_CAP, WAIT_POINTS_PER_DAY * days)
+    for p in sale.participants:
+        db.add(PointsLedger(user_id=p.collector_id, amount=pts, reason="wait", ref_id=sale.id))
+
+
+def auto_settle(db: Session, point: CollectionPoint) -> list[tuple[Sale, int, int]]:
+    """Money just came into the point's wallet: it pays its debts first, oldest first."""
+    now = datetime.now()
+    out = []
+    debts = db.scalars(select(Sale).where(Sale.point_id == point.id, Sale.status == "confirmed",
+                                          Sale.paid.is_(False)).order_by(Sale.confirmed_at)).all()
+    for sale in debts:
+        bal = point_balance(db, point)
+        if bal <= 0:
+            break
+        principal, fee = _pay_debt(db, sale, point, bal, now)
+        if principal:
+            out.append((sale, principal, fee))
+            audit.log(db, "debt_auto_paid", target_type="sale", target_id=sale.id, principal=principal, fee=fee)
+    for sale, principal, fee in out:
+        scoring.record_point(db, point, f"Dette #{sale.id} tkhalset automatiquement "
+                                        f"({principal / 1000:.2f} DT + prime {fee / 1000:.2f} DT)")
+        for p in sale.participants:
+            scoring.record(db, db.get(User, p.collector_id), f"Bi3a #{sale.id}: el point khallsek (+prime)")
+    return out
+
+
+def note_overdue(db: Session, point: CollectionPoint) -> list[Sale]:
+    """Debts past their deadline: written once in the point's score history, with the reason."""
+    late = [s for s in overdue_debts(db, point) if not s.overdue_noted]
+    for s in late:
+        s.overdue_noted = True
+        audit.log(db, "debt_overdue", target_type="sale", target_id=s.id)
+        rest = s.total_millimes - (s.paid_millimes or 0)
+        scoring.record_point(db, point, f"Pénalité: dette #{s.id} fet el délai ({rest / 1000:.2f} DT)")
+    return late
 
 
 def unlock_welcome(db: Session, user_id: int) -> None:
@@ -172,43 +359,42 @@ def unlock_welcome(db: Session, user_id: int) -> None:
 def _apply_confirmed(db: Session, sale: Sale) -> None:
     now = datetime.now()
     point = db.get(CollectionPoint, sale.point_id)
+    pay_now = sale.total_millimes if sale.payment_method in ("wallet", "cash") else 0
     if sale.payment_method == "wallet":
-        _point_pays(db, sale, point, now)
+        bal = point_balance(db, point)
+        if bal < sale.total_millimes:
+            if sale.fallback == "partial":
+                pay_now = bal
+            elif sale.fallback == "wait":
+                pay_now = 0
+            else:
+                raise SaleError(f"Rasid wallet el point ma ykaffich ({money(bal)} DT / "
+                                f"{money(sale.total_millimes)} DT). El barbech lezem ya5tar: nestanna, cash walla "
+                                f"point ekher.")
+        if pay_now:
+            _point_pays(db, sale, point, now, pay_now)
     sale.status = "confirmed"
     sale.confirmed_at = now
-    sale.paid = sale.payment_method != "later"
+    sale.paid_millimes = pay_now
+    sale.paid = pay_now >= sale.total_millimes
     sale.paid_at = now if sale.paid else None
+    if not sale.paid:
+        sale.due_at = now + timedelta(hours=WAIT_HOURS)
     unlock_welcome(db, point.owner_user_id)
     mats = {m.id: m for m in materials(db)}
     points_status = "pending" if sale.risk_level == "medium" else "granted"
     newcomers = {p.collector_id: _first_confirmed_sale(db, p.collector_id, sale.id) for p in sale.participants}
-    total_kg = sum(i.weight_g for i in sale.items) / 1000
 
     for p in sale.participants:
         user = db.get(User, p.collector_id)
         share = p.share_pct / 100
-        amount = round(sale.total_millimes * share)
         main = max(sale.items, key=lambda i: i.amount_millimes)
         label = f"Bi3 {mats[main.material_id].name_darija.lower()} – {point.name}"
         if len(sale.participants) == 2:
             label += " (duo)"
         unlock_welcome(db, user.id)
-        if sale.payment_method == "wallet":
-            w = get_wallet(db, user)
-            post(db, w, "sale_credit", amount, label, "sale", sale.id, when=now)
-            if user.insurance_opt_in:
-                prem = round(INSURANCE_MILLIMES_PER_KG * total_kg * share)
-                if prem:
-                    post(db, w, "insurance", -prem, "Assurance bel kilo", "sale", sale.id, when=now)
-                    db.add(InsuranceContrib(user_id=user.id, sale_id=sale.id, millimes=prem))
-            adv = db.scalar(select(Advance).where(Advance.user_id == user.id, Advance.status == "active"))
-            if adv:
-                repay = min(adv.remaining_millimes, amount * adv.retain_pct // 100)
-                if repay:
-                    post(db, w, "advance_repay", -repay, "Tasbi9a: 20 % men el bi3a", "advance", adv.id, when=now)
-                    adv.remaining_millimes -= repay
-                    if adv.remaining_millimes <= 0:
-                        adv.status = "repaid"
+        if sale.payment_method == "wallet" and pay_now:
+            _credit_one(db, sale, user, p.share_pct, pay_now, label, now)
         db.add(PointsLedger(user_id=user.id, amount=SALE_POINTS, reason="sale", status=points_status,
                             ref_id=sale.id))
         if sale.risk_level == "low":
@@ -220,8 +406,20 @@ def _apply_confirmed(db: Session, sale: Sale) -> None:
 
     _referral_bonus(db, sale, newcomers, points_status)
     _loyalty_bonus(db, sale)
+    debt = sale.total_millimes - pay_now
     for p in sale.participants:
-        scoring.record(db, db.get(User, p.collector_id), f"Bi3a #{sale.id} m2akda ({sale.total_millimes / 1000:.2f} DT)")
+        reason = f"Bi3a #{sale.id} m2akda ({sale.total_millimes / 1000:.2f} DT)"
+        if debt:
+            reason = f"Bi3a #{sale.id} m2akda, el point ykhallsek {debt / 1000:.2f} DT 9bal {sale.due_at:%d/%m %Hh}"
+        scoring.record(db, db.get(User, p.collector_id), reason)
+    if debt:
+        why = (f"Bi3a #{sale.id}: dette {debt / 1000:.2f} DT (barbech stanna), délai {sale.due_at:%d/%m %Hh}"
+               if pay_now == 0 else f"Bi3a #{sale.id}: {pay_now / 1000:.2f} DT tawa, dette {debt / 1000:.2f} DT")
+    elif sale.payment_method == "cash":
+        why = f"Bi3a #{sale.id} tkhalset cash (wallet ywazen akther)"
+    else:
+        why = f"Bi3a #{sale.id} tkhalset wallet fel blasa"
+    scoring.record_point(db, point, why)
     audit.log(db, "sale_paid", target_type="sale", target_id=sale.id, method=sale.payment_method,
               total=sale.total_millimes)
 
@@ -307,30 +505,36 @@ def review(db: Session, sale: Sale, admin: User, decision: str, note: str = "") 
 
 # ------------------------------------------------------------------ pay later
 
-def settle(db: Session, sale: Sale, method: str) -> None:
-    """The point pays a sale it accepted with « nkhalles ba3d » (debt shown to the collector until then)."""
+def settle(db: Session, sale: Sale, method: str) -> tuple[int, int]:
+    """The point pays a debt: what is left + the waiting bonus. Returns (rest paid, bonus)."""
     if sale.status != "confirmed" or sale.paid:
         raise SaleError("El bi3a hedhi deja mkhalsa walla mouch m2akda.")
     if method not in ("wallet", "cash"):
         raise SaleError("A5tar wallet walla cash.")
     now = datetime.now()
     point = db.get(CollectionPoint, sale.point_id)
-    sale.payment_method = method
+    d = debt_now(sale, now)
     if method == "wallet":
-        _point_pays(db, sale, point, now)
-        for p in sale.participants:
-            amount = round(sale.total_millimes * p.share_pct / 100)
-            post(db, get_wallet(db, db.get(User, p.collector_id)), "sale_credit", amount,
-                 f"Khlas bi3a #{sale.id} – {point.name}", "sale", sale.id, when=now)
-    sale.paid, sale.paid_at = True, now
-    audit.log(db, "sale_settled", target_type="sale", target_id=sale.id, method=method, total=sale.total_millimes)
+        if point_balance(db, point) < d["total"]:
+            raise SaleError(f"Rasid wallet el point ({money(point_balance(db, point))} DT) ma ykaffich: lezem "
+                            f"{money(d['total'])} DT (dont prime {money(d['fee'])} DT). Recharge walla cash.")
+        principal, fee = _pay_debt(db, sale, point, d["total"], now)
+    else:  # cash handed over at the point (rest + bonus), the collector sees it in his history
+        principal, fee = d["rest"], d["fee"]
+        sale.paid_millimes = sale.total_millimes
+        sale.wait_fee_millimes = (sale.wait_fee_millimes or 0) + fee
+        _finish_debt(db, sale, now)
+    audit.log(db, "sale_settled", target_type="sale", target_id=sale.id, method=method, total=principal, fee=fee)
+    scoring.record_point(db, point, f"Dette #{sale.id} tkhalset {method} ({principal / 1000:.2f} DT + prime "
+                                    f"{fee / 1000:.2f} DT){' — ba3d el délai' if d['overdue'] else ''}")
+    return principal, fee
 
 
 def unpaid_debt(db: Session, point_id: int) -> tuple[int, int]:
     """(number, millimes) of confirmed sales the point still owes."""
     rows = db.scalars(select(Sale).where(Sale.point_id == point_id, Sale.status == "confirmed",
                                          Sale.paid.is_(False))).all()
-    return len(rows), sum(r.total_millimes for r in rows)
+    return len(rows), sum(r.total_millimes - (r.paid_millimes or 0) for r in rows)
 
 
 # ------------------------------------------------------------------ sale declared by the collector
@@ -381,8 +585,8 @@ def accept_declared(db: Session, sale: Sale, agent: User, weights_kg: dict[int, 
     """The agent weighs for real (his weight wins) and chooses how to pay. Then the collector confirms by PIN."""
     if sale.status != "declared":
         raise SaleError("El déclaration hedhi deja t3aljet.")
-    if method not in ("wallet", "cash", "later"):
-        raise SaleError("A5tar kifech tkhalles.")
+    if method not in ("wallet", "cash"):
+        raise SaleError("A5tar wallet walla cash.")
     for it in sale.items:
         kg = weights_kg.get(it.id)
         if kg is None or kg < 0 or kg > 5000:
@@ -393,11 +597,7 @@ def accept_declared(db: Session, sale: Sale, agent: User, weights_kg: dict[int, 
     if not sale.items:
         raise SaleError("Wazn 0: refusi el déclaration bel a7sen.")
     sale.total_millimes = sum(i.amount_millimes for i in sale.items)
-    if method == "wallet":
-        pw = get_wallet(db, agent)
-        if pw.balance_millimes < sale.total_millimes:
-            raise SaleError(f"Rasid wallet el point ({money(pw.balance_millimes)} DT) ma ykaffich l"
-                            f" {money(sale.total_millimes)} DT: khallas cash walla « ba3d ».")
+    # not enough in the point's wallet: no error here, the collector chooses at the PIN (wait, cash, elsewhere)
     sale.payment_method = method
     db.flush()
     sale.risk_score, sale.risk_level, sale.risk_reasons = fraud.assess(db, sale)
@@ -413,3 +613,4 @@ def refuse_declared(db: Session, sale: Sale, agent: User, reason: str) -> None:
     sale.status = "refused"
     sale.point_note = reason.strip()[:300]
     audit.log(db, "declaration_refused", actor_id=agent.id, target_type="sale", target_id=sale.id)
+    scoring.record_point(db, db.get(CollectionPoint, sale.point_id), f"Déclaration #{sale.id} refusée")

@@ -1,0 +1,21 @@
+{% macro wait_choices(total, bal, blocked, hours) -%}
+<div class="space-y-2 text-sm">
+  {% if bal > 0 %}
+  <label class="flex gap-3 rounded-xl border-2 border-line bg-white p-3 cursor-pointer has-[:checked]:border-brand-600 {{ 'opacity-50 pointer-events-none' if blocked }}">
+    <input type="radio" value="partial" x-model="choice" {{ 'disabled' if blocked }}>
+    <span><b>Khoudh {{ bal|dt }} DT tawa, w el ba9i {{ (total - bal)|dt }} DT ba3d</b>
+      <span class="block text-xs text-muted">Wallet · délai {{ hours }} h · prime d'attente 0,5 %/jour (max 3 %) + no9at</span></span></label>
+  {% endif %}
+  <label class="flex gap-3 rounded-xl border-2 border-line bg-white p-3 cursor-pointer has-[:checked]:border-brand-600 {{ 'opacity-50 pointer-events-none' if blocked }}">
+    <input type="radio" value="wait" x-model="choice" {{ 'disabled' if blocked }}>
+    <span><b>Nestanna el kol ({{ total|dt }} DT) fel wallet</b>
+      <span class="block text-xs text-muted">Délai {{ hours }} h · prime 0,5 %/jour (max 3 %) · +5 no9at/jour (max 15)</span></span></label>
+  <label class="flex gap-3 rounded-xl border-2 border-line bg-white p-3 cursor-pointer has-[:checked]:border-brand-600">
+    <input type="radio" value="cash" x-model="choice">
+    <span><b>Cash tawa ({{ total|dt }} DT)</b><span class="block text-xs text-muted">Bla attente, bla prime</span></span></label>
+  <label class="flex gap-3 rounded-xl border-2 border-line bg-white p-3 cursor-pointer has-[:checked]:border-brand-600">
+    <input type="radio" value="elsewhere" x-model="choice">
+    <span><b>Nemchi l point ekher</b><span class="block text-xs text-muted">Ticket yetbattel · 7atta pénalité 3al barbech</span></span></label>
+  {% if blocked %}<p class="text-xs text-danger">El point 3andou dyoun fet délai-hom: « ba3d » msakker 7atta ykhalles.</p>{% endif %}
+</div>
+{%- endmacro %}

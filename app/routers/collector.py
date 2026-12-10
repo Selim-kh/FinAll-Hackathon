@@ -169,9 +169,16 @@ def receipt_pdf(tx_id: int, request: Request, user: User = Depends(guard), db: S
 # ------------------------------------------------------------------ sales (3amaliyeti)
 
 def _pending_sales(db: Session, user: User):
-    return db.scalars(select(Sale).join(SaleParticipant)
+    rows = db.scalars(select(Sale).join(SaleParticipant)
                       .where(SaleParticipant.collector_id == user.id, SaleParticipant.confirmed.is_(False),
                              Sale.status == "pending_confirmation").order_by(Sale.created_at.desc())).all()
+    for s in rows:  # the point's wallet cannot pay everything: the collector chooses with his PIN
+        s.short = sales_svc.shortfall(db, s)
+        if s.short:
+            point = db.get(CollectionPoint, s.point_id)
+            s.point_balance = sales_svc.point_balance(db, point)
+            s.blocked = bool(sales_svc.overdue_debts(db, point))
+    return rows
 
 
 @router.get("/sales")
@@ -203,12 +210,17 @@ async def sale_confirm(sale_id: int, request: Request, user: User = Depends(guar
         return r
     sale = db.get(Sale, sale_id)
     try:
-        sales_svc.confirm_participant(db, sale, user.id, "phone")
-        if sales_svc.all_confirmed(sale):
-            sales_svc.finalize(db, sale)
+        if not sale or not any(p.collector_id == user.id for p in sale.participants):
+            raise sales_svc.SaleError("Bi3a mouch mte3ek.")
+        status = sales_svc.confirm(db, sale, user.id, "phone", form.get("fallback") or None)
         db.commit()
-        flash(request, "Akkedt el bi3a! Flousek w no9atek tbaddlou." if sale.status == "confirmed" else
-              ("El bi3a f vérification (TrustAI)." if sale.status == "flagged" else "Akkedt. Nestannew sa7bek."))
+        if status == "confirmed" and not sale.paid:
+            flash(request, f"Akkedt. El point ykhallsek el ba9i 9bal {sale.due_at:%d/%m %Hh} + prime d'attente.")
+        else:
+            flash(request, {"confirmed": "Akkedt el bi3a! Flousek w no9atek tbaddlou.",
+                            "flagged": "El bi3a f vérification (TrustAI).",
+                            "cancelled": "Ticket tbattel: emchi l point ekher. 7atta pénalité 3lik."}
+                  .get(status, "Akkedt. Nestannew sa7bek."))
     except sales_svc.SaleError as exc:
         db.rollback()
         flash(request, str(exc), "err")
@@ -331,13 +343,13 @@ async def sale_report(sale_id: int, request: Request, user: User = Depends(guard
 
 @router.get("/score")
 def score(request: Request, user: User = Depends(guard), db: Session = Depends(get_db)):
-    from app.services import ratings
+    from app.services import journal, ratings
     if scoring.record(db, user, "Mise à jour (wa9t t3adda)"):
         db.commit()
     res = scoring.compute(db, user)
     return page(request, db, user, "collector/score.html", "score", res=res, tiers=scoring.TIERS,
                 conf_label=scoring.confidence_label(res["confidence"]), hist=scoring.history(db, user.id),
-                my_rating=ratings.summary(db, user.id))
+                my_rating=ratings.summary(db, user.id), jr=journal.build(db, user))
 
 
 # ------------------------------------------------------------------ goals + coach
@@ -407,7 +419,9 @@ async def goal_action(goal_id: int, action: str, request: Request, user: User = 
             raise wallet_svc.WalletError("Cha9a9a mouch mawjouda.")
         if action == "save":
             amt = wallet_svc.save_to_goal(db, user, goal, wallet_svc.parse_amount(form.get("amount", "")))
-            title = "🎉 Wsolt l hadfek! Tnajjem tkassar el cha9a9a" if goal.status == "done"                 else f"Khabbit {amt / 1000:.2f} DT f « {goal.title} »"
+            real = scoring.is_real_goal(goal, datetime.now())
+            title = (f"🎉 Wsolt l hadfek!{' +20 no9ta,' if real else ''} tnajjem tkassar el cha9a9a"
+                     if goal.status == "done" else f"Khabbit {amt / 1000:.2f} DT f « {goal.title} »")
             lines = [(f"Cha9a9a: {goal.title}", -amt)]
         elif action == "break":
             amt = wallet_svc.break_goal(db, user, goal)
@@ -661,7 +675,7 @@ def more(request: Request, user: User = Depends(guard), db: Session = Depends(ge
     for p in db.scalars(select(PointsLedger).where(PointsLedger.user_id == user.id)
                         .order_by(PointsLedger.created_at.desc()).limit(8)):
         what = {"sale": "No9at 3la bi3a", "referral": "Bonus parrainage", "duo": "Bonus duo", "reward": "Cadeau",
-                "group": "Bonus groupe", "campaign": "Campagne", "point_onboard": "Bonus"}.get(p.reason, p.reason)
+                "group": "Bonus groupe", "campaign": "Campagne", "point_onboard": "Bonus", "goal": "Hadaf twesel", "wait": "Stannit el khlas"}.get(p.reason, p.reason)
         notes.append((p.created_at, "gift", f"{what}: {'+' if p.amount > 0 else ''}{p.amount} no9ta"
                        + (" (en attente)" if p.status == "pending" else "")))
     for s in _pending_sales(db, user):

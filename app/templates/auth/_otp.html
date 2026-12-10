@@ -8,7 +8,8 @@
   </div>
   {% if error %}<div class="rounded-xl bg-danger/10 text-danger px-4 py-3 text-sm font-medium">{{ error }}</div>{% endif %}
   {% with state=sms_state, code=demo_otp %}{% include "auth/_otp_status.html" %}{% endwith %}
-  <input name="otp" x-model="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="6" autofocus
+  <input name="otp" x-model="code" @input="code = $event.target.value = $event.target.value.replace(/\D/g, '').slice(0, 6)"
+         required inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" maxlength="6" autofocus
          class="field text-center text-3xl font-bold tracking-[.6em] h-16" placeholder="••••••">
   <button class="btn btn-green w-full h-14 text-base disabled:opacity-40" :disabled="code.length < 6">{{ icon('check','w-5 h-5') }} {{ t('otp_submit') }}</button>
 </form>

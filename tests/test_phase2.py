@@ -111,6 +111,8 @@ def test_reused_photo_is_flagged(clients):
 
 
 def test_pay_later_then_settle(clients):
+    """The point's wallet is empty: the collector chooses to wait -> debt with a deadline, then the point pays
+    the rest + the waiting bonus."""
     barbech, point, _ = clients
     login(barbech, "collector", identifier="B-10452", pin="1234")
     sale, _ = declare(barbech, jpeg((30, 30, 200)))
@@ -118,17 +120,31 @@ def test_pay_later_then_settle(clients):
     with SessionLocal() as db:
         s = db.get(Sale, sale.id)
         item, ahmed_id = s.items[0].id, s.participants[0].collector_id
-    form(point, f"/p/inbox/{sale.id}/accept", {f"kg_{item}": "10", "payment_method": "later"}, "/p/inbox")
+        set_point_balance(db, "71000001", 0)
+    form(point, f"/p/inbox/{sale.id}/accept", {f"kg_{item}": "10", "payment_method": "wallet"}, "/p/inbox")
+    # no choice -> refused, nothing happens
     form(point, f"/p/sale/{sale.id}/confirm", {"collector_id": ahmed_id, "pin": "1234"}, f"/p/sale/{sale.id}")
     with SessionLocal() as db:
+        assert db.get(Sale, sale.id).status == "pending_confirmation"
+    form(point, f"/p/sale/{sale.id}/confirm", {"collector_id": ahmed_id, "pin": "1234", "fallback": "wait"},
+         f"/p/sale/{sale.id}")
+    with SessionLocal() as db:
         s = db.get(Sale, sale.id)
-        assert s.status == "confirmed" and not s.paid
+        assert s.status == "confirmed" and not s.paid and s.due_at and s.paid_millimes == 0
         before = bal(db, "Ahmed Ben Salah")
+        set_point_balance(db, "71000001", 100_000)
     assert f"/p/sale/{sale.id}/settle" in point.get("/p/history?status=unpaid").text
     form(point, f"/p/sale/{sale.id}/settle", {"method": "wallet"}, "/p/history")
     with SessionLocal() as db:
-        assert db.get(Sale, sale.id).paid
+        s = db.get(Sale, sale.id)
+        assert s.paid and s.wait_fee_millimes == round(s.total_millimes * 0.005)  # 1st day: 0.5 %
         assert bal(db, "Ahmed Ben Salah") > before
+
+
+def set_point_balance(db, phone: str, millimes: int) -> None:
+    u = db.scalar(select(User).where(User.phone == phone))
+    db.scalar(select(Wallet).where(Wallet.user_id == u.id)).balance_millimes = millimes
+    db.commit()
 
 
 def test_refuse_with_report_and_admin_decides(clients):

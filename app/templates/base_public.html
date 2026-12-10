@@ -38,6 +38,8 @@
       </nav>
       <div class="hidden lg:flex items-center gap-3">
         {% if user %}
+          <form method="post" action="/auth/logout"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-outline px-5 h-11">{{ icon('logout','w-4 h-4') }} {{ t('nav_logout') }}</button></form>
           <a href="{{ home_url or '/c' }}" class="btn btn-green px-5 h-11">{{ icon('grid','w-4 h-4') }} Dashboard</a>
         {% else %}
           <a href="/auth/login" class="btn btn-outline px-5 h-11">{{ t('nav_login') }}</a>

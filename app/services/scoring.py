@@ -71,6 +71,26 @@ def collector_income(db: Session, user_id: int, since: datetime,
     return [(when, total * share // 100) for when, total, share in rows if when]
 
 
+REAL_GOAL_MIN = 20_000   # a cha9a9a of at least 20 DT ...
+REAL_GOAL_DAYS = 30      # ... kept at least 30 days is a real saving, even after it is opened at the goal
+
+
+def is_real_goal(goal, when: datetime) -> bool:
+    return bool(goal) and goal.target_millimes >= REAL_GOAL_MIN and (when - goal.created_at).days >= REAL_GOAL_DAYS
+
+
+def net_savings(db: Session, txs) -> int:
+    """Money put in cha9a9at MINUS money taken out, so that filling and emptying a small jar again and again
+    proves nothing. A real goal (>= 20 DT, kept >= 30 days) that is opened once reached stays a proof."""
+    from app.models import SavingsGoal
+    saved = sum(-t.amount_millimes for t in txs if t.type == "savings_in")
+    for t in txs:
+        if t.type == "savings_out" and not (t.ref_type == "goal" and is_real_goal(db.get(SavingsGoal, t.ref_id),
+                                                                                   t.created_at)):
+            saved -= t.amount_millimes
+    return max(0, saved)
+
+
 def fast_cashout_ratio(txs) -> float:
     """Share of sale credits taken out (>= 90 %) within 60 minutes. Withdrawing is normal; doing it every single
     time, minutes after being paid, makes the wallet a pass-through: weaker proof of saving."""
@@ -139,13 +159,17 @@ def compute(db: Session, user: User, now: datetime | None = None) -> dict:
                                                          WalletTransaction.created_at <= now)).all()
         later = db.scalar(select(func.coalesce(func.sum(WalletTransaction.amount_millimes), 0))
                           .where(WalletTransaction.wallet_id == wallet.id, WalletTransaction.created_at > now))
-    non_sale = [t for t in txs if t.type != "sale_credit"]
-    if non_sale:
+    # only what the person DOES with the money proves management (bills, savings, top-ups, withdrawals,
+    # transfers sent). Money received (sale credit, transfer from someone) and fees prove nothing.
+    PASSIVE = ("sale_credit", "transfer_in", "fee", "wait_bonus")
+    own = [t for t in txs if t.type not in PASSIVE]
+    if own:
         bills = sum(1 for t in txs if t.type == "bill" and t.created_at >= now - timedelta(days=95))
-        saved = sum(-t.amount_millimes for t in txs if t.type == "savings_in")
+        saved = net_savings(db, txs)
         if user.main_goal == "health":  # insurance contributions are saving for this goal
             saved += sum(-t.amount_millimes for t in txs if t.type == "insurance")
         inc = sum(a for _, a in income) or 1
+        saved = min(saved, sum(a for _, a in income))  # savings count against EARNED income, not gifts
         buffer_ok = (wallet.balance_millimes - later) > 0  # balance as it was at `now`
         sub = [_clamp(bills / 3), _clamp((saved / inc) / 0.10), 1.0 if buffer_ok else 0.4]
         ws = prof["wallet_sub"]
@@ -294,6 +318,11 @@ def latest(db: Session, user_id: int) -> ScoreSnapshot | None:
 
 # ================================================================== collection point score
 POINT_WEIGHTS = {"pay": 35, "trust": 25, "ratings": 15, "loyalty": 15, "activity": 10}
+CASH_WEIGHT = 0.7      # paid at once in cash counts 70 % of paid at once by wallet (cash cannot be checked)
+OVERDUE_PAY = 0.15     # each debt past its deadline: −15 % on Khlas
+OVERDUE_TRUST = 0.10   # ... and −10 % on Thi9a
+LOST_TRUST = 0.05      # each collector who left because the point's wallet was empty: −5 % on Thi9a
+WAIT_LABEL = "délai 72 h"
 
 
 def point_score(db: Session, point, now: datetime | None = None) -> dict:
@@ -304,21 +333,33 @@ def point_score(db: Session, point, now: datetime | None = None) -> dict:
     now = now or datetime.now()
     rep = pay_reputation(db, point)
     dims = []
-    # pay (35): paid at once, delays, debts
+    # pay (35): paid at once (wallet counts fully, cash 70 %: it cannot be checked), delays, debts, overdue debts
     if rep["n"] >= 3:
-        pct = _clamp(0.6 * rep["instant_pct"] + 0.25 * (1 - min(1, rep["avg_delay_days"] / 7))
-                     + 0.15 * (1 - min(1, rep["unpaid"] / 5)))
-        dims.append(("pay", "Khlas", True, pct, [f"{rep['instant_pct']:.0%} tkhalset fel blasa",
-                     f"ta2khir moyen {rep['avg_delay_days']:.1f} j", f"{rep['unpaid']} bi3a ma tkhalsetch"],
-                     "Khalles fel blasa (wallet walla cash): howa akthar 7aja tjib el barbecha." if pct < 0.8 else ""))
+        instant = (rep["instant_wallet"] + CASH_WEIGHT * rep["instant_cash"]) / rep["n"]
+        pct = _clamp(0.6 * instant + 0.25 * (1 - min(1, rep["avg_delay_days"] / 7))
+                     + 0.15 * (1 - min(1, rep["unpaid"] / 5)) - OVERDUE_PAY * rep["overdue"])
+        tip = ""
+        if rep["overdue"]:
+            tip = (f"{rep['overdue']} dette(s) fet délai-ha: kol wa7da −15 % 3al Khlas w −10 % 3al Thi9a. "
+                   "Recharge el wallet: el dyoun yetkhalsou automatiquement.")
+        elif pct < 0.8:
+            tip = "Khalles fel blasa bel wallet: howa akthar 7aja tjib el barbecha (cash ywazen 70 % bark)."
+        dims.append(("pay", "Khlas", True, pct, [f"{rep['instant_wallet']} wallet fel blasa · "
+                     f"{rep['instant_cash']} cash fel blasa (cash = 70 %)",
+                     f"ta2khir moyen {rep['avg_delay_days']:.1f} j", f"{rep['unpaid']} bi3a ma tkhalsetch",
+                     f"{rep['overdue']} fet el délai ({WAIT_LABEL})"], tip))
     else:
         dims.append(("pay", "Khlas", False, 0, ["Mazel < 3 ventes"], ""))
     # trust (25): founded reports, refused declarations
     refused_ratio = rep["refused"] / rep["declared"] if rep["declared"] else 0
-    pct = _clamp(1 - 0.25 * rep["reports"] - 0.5 * max(0, refused_ratio - 0.2))
+    pct = _clamp(1 - 0.25 * rep["reports"] - 0.5 * max(0, refused_ratio - 0.2)
+                 - OVERDUE_TRUST * rep["overdue"] - LOST_TRUST * rep["lost"])
     dims.append(("trust", "Thi9a", True, pct, [f"{rep['reports']} signalement(s) fondé(s)",
-                 f"{rep['refused']}/{rep['declared']} déclarations refusées"],
-                 "Signalement fondé = −25 % 3al axe hedha." if rep["reports"] else ""))
+                 f"{rep['refused']}/{rep['declared']} déclarations refusées",
+                 f"{rep['overdue']} dette(s) fet el délai",
+                 f"{rep['lost']} barbech mchaw l point ekher (rasid ma ykaffich)"],
+                 "Signalement fondé = −25 % 3al axe hedha." if rep["reports"] else
+                 "Barbecha mchaw 3la khater wallet fera8: khalli rasid kafi." if rep["lost"] else ""))
     # ratings (15): what collectors say (only from 3 ratings)
     stars = db.execute(select(func.avg(Rating.stars), func.count(Rating.id))
                        .where(Rating.target_id == point.owner_user_id, Rating.stars > 0)).one()
@@ -356,3 +397,15 @@ def point_score(db: Session, point, now: datetime | None = None) -> dict:
                       "points": round(d[3] * POINT_WEIGHTS[d[0]]) if d[2] else None, "reasons": d[4], "tip": d[5]}
                      for d in dims]}
 
+
+def record_point(db: Session, point, reason: str) -> ScoreSnapshot:
+    """Every event of a collection point is kept in its score history WITH its reason, even when the number
+    does not move: the point must see why (a penalty, a debt paid late, a lost collector...)."""
+    db.flush()
+    res = point_score(db, point)
+    snap = ScoreSnapshot(user_id=point.owner_user_id, total=res["total"], confidence=res["confidence"],
+                         breakdown=[{"dim": d["dim"], "title": d["title"], "weight": d["weight"],
+                                     "points": d["points"], "known": d["known"]} for d in res["dims"]],
+                         reason=reason[:80])
+    db.add(snap)
+    return snap

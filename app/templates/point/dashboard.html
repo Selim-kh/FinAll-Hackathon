@@ -28,25 +28,7 @@
 {% endif %}
 
 {# POS entry #}
-<section id="vente" class="mt-5 rounded-3xl bg-gradient-to-br from-brand to-brand-600 text-white p-6 sm:p-8 shadow-xl shadow-brand/20" x-data>
-  <div class="grid lg:grid-cols-[1fr_auto] gap-6 items-center">
-    <div>
-      <h2 class="text-2xl sm:text-3xl font-extrabold flex items-center gap-3">{{ icon('scale','w-8 h-8') }} Bi3a jdida</h2>
-      <p class="text-white/80 mt-1">Scanni el QR walla ekteb code el carte / telifoun mta3 el barbech.</p>
-      <form method="post" action="/p/sale/new" class="mt-5 flex flex-col sm:flex-row gap-3">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <input type="hidden" name="client_uuid" :value="crypto.randomUUID ? crypto.randomUUID() : ''">
-        <input id="pos-id" name="identifier" class="field !bg-white text-ink text-xl font-semibold !h-14" placeholder="B-10452 walla 22 000 001" autofocus>
-        <button type="button" class="btn bg-white/15 hover:bg-white/25 h-14 px-5" onclick="raskQr.open('pos-id', true)">{{ icon('qr','w-5 h-5') }} Scan</button>
-        <button class="btn bg-white text-brand h-14 px-7 text-lg hover:bg-brand-50" {{ 'disabled' if not point.verified }}>Ebda {{ icon('arrow-right','w-5 h-5') }}</button>
-      </form>
-    </div>
-    <div class="grid grid-cols-2 gap-3">
-      <a href="/p/collectors/new" class="rounded-2xl bg-white/10 hover:bg-white/20 p-4 text-center"><span class="mx-auto w-11 h-11 rounded-full bg-white/15 grid place-items-center">{{ icon('user','w-5 h-5') }}</span><b class="block mt-2 text-sm">Sajjel barbech<br>bla telifoun</b></a>
-      <a href="/p/collectors" class="rounded-2xl bg-white/10 hover:bg-white/20 p-4 text-center"><span class="mx-auto w-11 h-11 rounded-full bg-white/15 grid place-items-center">{{ icon('card','w-5 h-5') }}</span><b class="block mt-2 text-sm">Carte tadhya3et<br>/ barbecha</b></a>
-    </div>
-  </div>
-</section>
+{% include "point/_pos.html" %}
 
 {# KPIs #}
 <div class="mt-5 grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -74,6 +56,13 @@
     <details class="mt-3 text-xs"><summary class="cursor-pointer font-semibold text-brand">Kifech n7sbouh w kifech t7assnou?</summary>
       <ul class="mt-2 space-y-1.5">{% for d in ps.dims %}<li><b>{{ d.title }} ({{ d.weight }})</b>: <span class="text-muted">{{ d.reasons|join(' · ') }}</span>{% if d.tip %}<div class="text-brand">→ {{ d.tip }}</div>{% endif %}</li>{% endfor %}</ul>
       <p class="mt-2 text-muted">Men el faits mta3 90 jour. Ma famech data = inconnu, mouch négatif.</p></details>
+    {% if overdue %}<a href="/p/history?status=unpaid" class="mt-3 block rounded-xl bg-danger/10 border border-danger/30 p-3 text-xs text-danger"><b>{{ overdue|length }} dette(s) fet el délai</b> — pénalité: −15 % Khlas, −10 % Thi9a kol wa7da, w « ba3d » msakker. Khalles tawa →</a>{% endif %}
+    <details class="mt-3 text-xs" open><summary class="cursor-pointer font-semibold text-brand">Chnowa baddel score el point (historique)</summary>
+      <ul class="mt-2 space-y-1.5">{% for h in score_hist %}
+        <li class="flex items-start gap-2"><span class="w-10 shrink-0 text-right font-bold {{ 'text-danger' if h.delta and h.delta < 0 else 'text-brand' if h.delta and h.delta > 0 else 'text-muted' }}">{{ ('+' if h.delta and h.delta > 0 else '') ~ (h.delta if h.delta is not none else '·') }}</span>
+          <span class="flex-1"><b class="{{ 'text-danger' if (h.reason or '').startswith('Pénalité') or 't5asret' in (h.reason or '') }}">{{ h.reason or '—' }}</b>
+            <span class="block text-muted">{{ h.at.strftime('%d/%m %H:%M') }} · score {{ h.total }}{% for k, v in h.moved %} · {{ {'pay':'Khlas','trust':'Thi9a','ratings':'Ta9yim','loyalty':'Fidélité','activity':'Nachat'}.get(k, k) }} {{ '+' if v > 0 }}{{ v }}{% endfor %}</span></span></li>
+      {% else %}<li class="text-muted">Mazel 7atta 7araka. Kol bi3a, khlas walla pénalité todhher hna b sbabha.</li>{% endfor %}</ul></details>
     <div class="mt-3 rounded-xl bg-gold/10 p-3 text-xs">{{ icon('users','w-4 h-4 inline text-[#9A6E00]') }} <b>Fidélité: +{{ loyalty }} no9ta</b> — kol barbech yarja3lek 3 marrat fi 30 jour = +15 (kif parrainage).</div>
   </section>
 

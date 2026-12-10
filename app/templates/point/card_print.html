@@ -6,7 +6,7 @@
   <div><h1 class="text-2xl font-bold">Carte Raskl · {{ card.code }}</h1><p class="text-muted text-sm">{{ holder.full_name }} · {{ 'active' if card.active else 'désactivée' }}</p></div>
   <div class="flex gap-2">
     <button onclick="window.print()" class="btn btn-green h-11">{{ icon('bill','w-4 h-4') }} Imprimer</button>
-    <a href="/p#vente" class="btn btn-soft h-11">{{ icon('plus','w-4 h-4') }} Bi3a</a>
+    <a href="/p/sale/new" class="btn btn-soft h-11">{{ icon('plus','w-4 h-4') }} Bi3a</a>
   </div>
 </div>
 {% if not card.active %}<div class="no-print rounded-xl bg-danger/10 text-danger p-3 mb-4">Carte hedhi msakra — ma tetsta3melch.</div>{% endif %}

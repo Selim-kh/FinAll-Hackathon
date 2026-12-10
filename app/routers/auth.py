@@ -115,7 +115,9 @@ async def register_submit(request: Request, db: Session = Depends(get_db)):
 def _send_code(request: Request, pending: dict, error: str | None = None):
     """New 6-digit code, sent in the background (demo: shown on screen)."""
     otp = new_otp()
-    pending["otp_hash"] = hash_secret(otp)
+    # keep every code sent for this sign-up (max 3 sends): an SMS that arrives late after « Ab3ath marra okhra »
+    # must still work, the user cannot know which one is the newest
+    pending["otp_hashes"] = (pending.get("otp_hashes") or [])[-2:] + [hash_secret(otp)]
     pending["step"] = "otp"
     pending["sends"] = pending.get("sends", 0) + 1
     pending["sent_at"] = time.time()
@@ -164,10 +166,10 @@ async def otp_verify(request: Request):
         return render(request, "auth/_register_form.html", role="collector", governorates=GOVERNORATES,
                       data={}, error=_err(request, AuthError("err_session")))
     code = "".join(ch for ch in form.get("otp", "") if ch.isdigit())
-    if not verify_secret(code, pending.get("otp_hash")):
+    if len(code) != 6 or not any(verify_secret(code, h) for h in pending.get("otp_hashes") or []):
         return _otp_screen(request, pending, _err(request, AuthError("err_otp")))
     pending["step"] = "pin"
-    pending.pop("otp_hash", None)
+    pending.pop("otp_hashes", None)
     request.session["pending"] = pending
     return render(request, "auth/_pin_setup.html")
 

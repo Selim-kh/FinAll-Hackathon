@@ -1,7 +1,7 @@
 {% extends "base_admin.html" %}
 {% block title %}Historique — Raskl{% endblock %}
 {% block content %}
-{% set labels = {'': 'El kol', 'confirmed': 'M2akda', 'unpaid': 'Ma tkhalsetch', 'pending_confirmation': 'Testanna PIN', 'declared': 'Talabat', 'flagged': 'Vérification', 'refused': 'Refusée', 'rejected': 'Rejetée'} %}
+{% set labels = {'': 'El kol', 'confirmed': 'M2akda', 'unpaid': 'Ma tkhalsetch', 'pending_confirmation': 'Testanna PIN', 'declared': 'Talabat', 'flagged': 'Vérification', 'refused': 'Refusée', 'rejected': 'Rejetée', 'cancelled': 'Mbattla'} %}
 <div class="flex flex-wrap items-end justify-between gap-3 mb-5">
   <div><h1 class="text-2xl font-bold">Historique mta3 el bi3at</h1><p class="text-muted text-sm">{{ rows|length }} tickets</p></div>
   <a href="/p/history.csv" class="btn btn-soft h-11">{{ icon('bar-chart','w-4 h-4') }} Export CSV</a>
@@ -22,7 +22,8 @@
       <td class="font-semibold">{{ s.total_millimes|dt }} DT</td>
       <td>{{ {'wallet':'Wallet','cash':'Cash','later':'Ba3d'}.get(s.payment_method, '—') }}{% if s.payment_method == 'later' and s.paid %} <span class="text-xs text-brand">· tkhalset</span>{% endif %}</td>
       <td><span class="chip {{ {'low':'bg-brand-100 text-brand','medium':'bg-gold/30 text-ink','high':'bg-danger/10 text-danger'}.get(s.risk_level, 'bg-line') }}">{{ {'low':'Behi','medium':'Thabbet','high':'Khatar'}.get(s.risk_level, '—') }}</span></td>
-      <td>{{ labels.get(s.status, s.status) }}{% if s.status == 'confirmed' and not s.paid %}
+      <td>{{ labels.get(s.status, s.status) }}{% if s.status == 'confirmed' and not s.paid %}{% set d = debt_now(s) %}
+        <div class="text-xs {{ 'text-danger font-bold' if d.overdue else 'text-muted' }}">{{ d.rest|dt }} + prime {{ d.fee|dt }} = {{ d.total|dt }} DT · délai {{ d.due.strftime('%d/%m %Hh') }}{{ ' · FET!' if d.overdue }}</div>
         <form method="post" action="/p/sale/{{ s.id }}/settle" class="mt-1 flex gap-1">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button name="method" value="wallet" class="chip bg-brand text-white">Khalles wallet</button>

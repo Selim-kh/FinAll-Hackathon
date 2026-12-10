@@ -123,6 +123,190 @@ def point_account(db, owner: User, point: CollectionPoint, n: int, funded: int, 
                         status="granted" if point.verified else "locked", created_at=when))
 
 
+def jury_demo(ctx: Ctx, admin: User, partner, now: datetime) -> None:
+    """Accounts made to be compared in front of the jury (PIN 1234 collectors, 4321 points):
+    Lac Recyclage (75000001) pays at once, people come back  |  Sidi Hassine Récup (75000002) pays late or never.
+    Amine 24000001 main · Lina 24000002 student · Omar 24000003 has a job · Fares 24000004 the 'bad' collector."""
+    import math
+
+    from app.models import Advance, FraudAlert, InsuranceContrib, Rating, Referral, Report
+    db = ctx.db
+    rnd = random.Random(2024)
+
+    def make_point(name, phone, owner, n, funded, lat, lng):
+        o = User(role="point", full_name=owner, phone=phone, pin_hash=hash_secret("4321"), governorate="Tunis",
+                 referral_code=unique_code("PT"), created_at=now - timedelta(days=200))
+        db.add(o)
+        db.flush()
+        p = CollectionPoint(owner_user_id=o.id, name=name, governorate="Tunis", lat=lat, lng=lng, verified=True,
+                            verified_by_admin_id=admin.id, documents_ok=True, created_at=now - timedelta(days=200))
+        db.add(p)
+        db.flush()
+        for code, price in PRICES.items():
+            db.add(PointPrice(point_id=p.id, material_id=ctx.mat[code].id, price_millimes_per_kg=price))
+        point_account(db, o, p, n, funded=funded, when=now - timedelta(days=200))
+        return p
+
+    lac = make_point("Lac Recyclage", "75000001", "Sonia Belhaj", 8, 2_000_000, 36.832, 10.233)
+    sidi = make_point("Sidi Hassine Récup", "75000002", "Hatem Zouari", 9, 5_000, 36.770, 10.110)  # wallet ~empty
+
+    def person(name, phone, card, profile, goal, insured, days, birth=date(1990, 5, 12), point=lac):
+        u, w = collector(ctx, name, "Tunis", phone, birth=birth)
+        u.created_at = now - timedelta(days=days)
+        u.collector_profile, u.main_goal, u.insurance_opt_in = profile, goal, insured
+        db.add(Card(code=card, user_id=u.id, issued_by_point_id=point.id, created_at=u.created_at))
+        db.add(PointsLedger(user_id=u.id, amount=WELCOME_POINTS, reason="welcome", status="granted",
+                            created_at=u.created_at))
+        return u, w
+
+    def sell(u, w, p, when, kgs, pay_after=None, insured=False):
+        got = add_sale(ctx, u, w, p, when, kgs, pay_after_days=pay_after)
+        sid = db.scalar(select(func.max(Sale.id)))
+        kg = sum(kgs.values())
+        if insured and got:  # 5 millimes per kg, like a real sale
+            prem = round(5 * kg)
+            tx(w, when + timedelta(minutes=1), "insurance", -prem, "Assurance bel kilo", db)
+            db.add(InsuranceContrib(user_id=u.id, sale_id=sid, millimes=prem, created_at=when))
+        if pay_after and pay_after > 0 and got:  # waited for the money: bonus + points, like the live rule
+            days = max(1, math.ceil(pay_after))
+            paid = when + timedelta(days=pay_after)
+            tx(w, paid, "wait_bonus", round(got * min(0.03, 0.005 * days)), f"Prime d'attente bi3a #{sid}", db)
+            db.add(PointsLedger(user_id=u.id, amount=min(15, 5 * days), reason="wait", ref_id=sid, created_at=paid))
+            s = db.get(Sale, sid)
+            s.paid_millimes, s.wait_fee_millimes = s.total_millimes, round(got * min(0.03, 0.005 * days))
+        return sid
+
+    def kgs():
+        k = {"plastic": round(rnd.uniform(10, 22), 1)}
+        if rnd.random() < 0.5:
+            k["cardboard"] = round(rnd.uniform(10, 25), 1)
+        return k
+
+    def at(days_ago):
+        return (now - timedelta(days=days_ago)).replace(hour=rnd.randint(8, 17), minute=rnd.randint(0, 59))
+
+    # -- Amine: main job, loyal to the GOOD point, insured, real goal reached, advance repaid, sponsor of Lina
+    amine, aw_ = person("Amine Saidani", "24000001", "B-40001", "main", "equipment", True, 170)
+    for d in range(160, 1, -3):
+        if d % 7 != 0:
+            sell(amine, aw_, lac, at(d), kgs(), insured=True)
+    g = SavingsGoal(user_id=amine.id, title="Charrette jdida", target_millimes=200_000, saved_millimes=0,
+                    monthly_plan_millimes=40_000, created_at=now - timedelta(days=150), kind="cart")
+    db.add(g)
+    db.flush()
+    for k, d in enumerate(range(140, 15, -25)):
+        tx(aw_, now - timedelta(days=d), "savings_in", -40_000, "Cha9a9a: Charrette jdida", db)
+        g.saved_millimes += 40_000
+        aw_.savings_millimes += 40_000
+    g.status = "done"
+    db.add(PointsLedger(user_id=amine.id, amount=20, reason="goal", ref_id=g.id, created_at=now - timedelta(days=15)))
+    for d, prov in ((80, "STEG"), (50, "SONEDE"), (20, "STEG")):
+        tx(aw_, now - timedelta(days=d), "bill", -30_000, f"Khlas factourat {prov}", db)
+    db.add(Advance(user_id=amine.id, partner_id=partner.id, forecast_millimes=90_000, amount_millimes=20_000,
+                   fee_millimes=400, retain_pct=20, remaining_millimes=0, status="repaid",
+                   created_at=now - timedelta(days=100)))
+    tx(aw_, now - timedelta(days=100), "advance_in", 20_000, "Tasbi9a MicroTawfir", db)
+    tx(aw_, now - timedelta(days=95), "advance_repay", -20_400, "Tasbi9a: rajja3tha", db)
+
+    # -- Lina: student, health goal, insured (counts as saving), referred by Amine, once left the bad point
+    lina, lw = person("Lina Chaouachi", "24000002", "B-40002", "occasional", "health", True, 95,
+                      birth=date(2003, 9, 1))
+    lina.referred_by_id = amine.id
+    first = (sell(lina, lw, sidi, at(93), {"plastic": 8.0}, pay_after=6.5, insured=True),  # once at Sidi, late
+             now - timedelta(days=93))
+    for d in range(90, 1, -9):
+        sid = sell(lina, lw, lac, at(d), {"plastic": round(rnd.uniform(5, 12), 1)}, insured=True)
+        first = first or (sid, now - timedelta(days=d))
+    db.add(Referral(sponsor_id=amine.id, newcomer_id=lina.id, type="individual", status="granted",
+                    granted_at=first[1], created_at=now - timedelta(days=95)))
+    db.add(PointsLedger(user_id=amine.id, amount=50, reason="referral", ref_id=first[0], created_at=first[1]))
+    db.add(PointsLedger(user_id=lina.id, amount=20, reason="referral", ref_id=first[0], created_at=first[1]))
+    for d in (60, 30):
+        tx(lw, now - timedelta(days=d), "bill", -12_000, "Recharge Ooredoo", db)
+    sell(lina, lw, sidi, at(50), {"plastic": 9.0}, pay_after=7.5, insured=True)  # tried Sidi again: 8 days late
+
+    # -- Omar: has a job, debts goal, sells at both points; the BAD point pays him late or never -> he reports it
+    omar, ow = person("Omar Belhadj", "24000003", "B-40003", "extra", "debts", False, 160)
+    unpaid = []
+    for d in range(150, 1, -5):
+        if d > 95 and rnd.random() < 0.5:  # first months: Sidi pays more per kg... but late
+            sell(omar, ow, sidi, at(d), kgs(), pay_after=round(rnd.uniform(4, 10), 1))
+        elif d in (25, 20):  # tried again once: never paid -> he stops going there
+            unpaid.append(sell(omar, ow, sidi, at(d), kgs(), pay_after=-1))
+        else:
+            sell(omar, ow, lac, at(d), kgs())
+    for d, prov in ((100, "STEG"), (70, "SONEDE"), (40, "STEG"), (10, "SONEDE")):
+        tx(ow, now - timedelta(days=d), "bill", -25_000, f"Khlas factourat {prov}", db)
+    db.add(Report(reporter_id=omar.id, target_id=sidi.owner_user_id, sale_id=unpaid[0], reason="not_paid",
+                  message="9alli nkhallsek ba3d, w fet el délai.", status="founded", decided_by=admin.id,
+                  decided_at=now - timedelta(days=2), points_cut=50, created_at=now - timedelta(days=4)))
+    db.add(PointsLedger(user_id=sidi.owner_user_id, amount=-50, reason="report_sanction",
+                        created_at=now - timedelta(days=2)))
+
+    # -- Fares: the 'bad' collector: empties his wallet every time, reused photo rejected, founded report
+    fares, fw = person("Fares Gharbi", "24000004", "B-40004", "main", "family", False, 130)
+    for d in range(125, 1, -4):
+        p = sidi if d > 95 and rnd.random() < 0.5 else lac  # he left Sidi too
+        sid = sell(fares, fw, p, at(d), kgs(), pay_after=None if p is lac else round(rnd.uniform(3, 8), 1))
+        s = db.get(Sale, sid)
+        if s.paid:  # every dinar out minutes after being paid
+            tx(fw, s.paid_at + timedelta(minutes=rnd.randint(5, 30)), "withdraw", -s.total_millimes,
+               "Sa7b flous (cash)", db)
+    bad = Sale(client_uuid=str(uuid.uuid4()), point_id=lac.id, created_by_user_id=fares.id, channel="phone",
+               status="rejected", payment_method="wallet", risk_level="high", risk_score=0.92,
+               risk_reasons=["Taswira deja mesta3mla"], created_at=now - timedelta(days=20))
+    db.add(bad)
+    db.flush()
+    db.add(SaleItem(sale_id=bad.id, material_id=ctx.mat["plastic"].id, weight_g=60_000, declared_weight_g=60_000,
+                    price_per_kg_millimes=PRICES["plastic"], amount_millimes=60 * PRICES["plastic"]))
+    db.add(SaleParticipant(sale_id=bad.id, collector_id=fares.id, share_pct=100, confirmed=True,
+                           confirmed_at=now - timedelta(days=20), confirm_method="phone"))
+    db.add(FraudAlert(sale_id=bad.id, risk_score=0.92, risk_level="high", reasons=["Taswira deja mesta3mla"],
+                      model_version="rules-1+zlog-1", status="rejected", reviewed_by=admin.id,
+                      reviewed_at=now - timedelta(days=19), created_at=now - timedelta(days=20)))
+    db.add(Report(reporter_id=lac.owner_user_id, target_id=fares.id, reason="wrong_weight",
+                  message="Wazn el déclaration akthar barcha men el mizan.", status="founded", decided_by=admin.id,
+                  decided_at=now - timedelta(days=10), points_cut=50, created_at=now - timedelta(days=12)))
+    db.add(PointsLedger(user_id=fares.id, amount=-50, reason="report_sanction", created_at=now - timedelta(days=10)))
+
+    # -- the bad point refuses most phone declarations, and collectors leave it when its wallet is empty
+    for who, d, status in ((lina, 40, "refused"), (fares, 25, "refused"), (omar, 15, "refused"),
+                           (lina, 8, "cancelled"), (omar, 5, "cancelled")):
+        s = Sale(client_uuid=str(uuid.uuid4()), point_id=sidi.id, created_by_user_id=who.id,
+                 channel="phone" if status == "refused" else "point", status=status, payment_method="wallet",
+                 risk_level="low", created_at=now - timedelta(days=d), total_millimes=9_000,
+                 fallback="elsewhere" if status == "cancelled" else None,
+                 point_note="Ma nechrich tawa." if status == "refused" else
+                 "El barbech mcha l point ekher: rasid wallet el point ma ykaffich.")
+        db.add(s)
+        db.flush()
+        db.add(SaleItem(sale_id=s.id, material_id=ctx.mat["plastic"].id, weight_g=15_000,
+                        price_per_kg_millimes=PRICES["plastic"], amount_millimes=9_000))
+        db.add(SaleParticipant(sale_id=s.id, collector_id=who.id, share_pct=100))
+
+    # -- loyalty of the GOOD point: Amine and Lina come back (3 sales / 30 days) -> +15 each month
+    for d in (150, 120, 90, 60, 30):
+        db.add(PointsLedger(user_id=lac.owner_user_id, amount=15, reason="loyalty", ref_id=amine.id,
+                            created_at=now - timedelta(days=d)))
+    db.add(PointsLedger(user_id=lac.owner_user_id, amount=15, reason="loyalty", ref_id=omar.id,
+                        created_at=now - timedelta(days=45)))
+
+    # -- ratings: collectors love Lac, not Sidi; points rate collectors
+    db.flush()
+    for who, p, stars, comment in ((amine, lac, 5, "Khlas fel wa9t"), (omar, lac, 5, "Mizan s7i7"),
+                                   (lina, lac, 4, "Khlas fel wa9t"), (omar, sidi, 1, "Ma khallasnich"),
+                                   (fares, sidi, 2, "Ykhalles b ta2khir"), (lina, sidi, 2, "Refus bla sbab")):
+        sid = db.scalar(select(Sale.id).join(SaleParticipant).where(
+            SaleParticipant.collector_id == who.id, Sale.point_id == p.id, Sale.status == "confirmed"))
+        if sid:
+            db.add(Rating(sale_id=sid, rater_id=who.id, target_id=p.owner_user_id, stars=stars, comment=comment,
+                          created_at=now - timedelta(days=3)))
+            db.add(Rating(sale_id=sid, rater_id=p.owner_user_id, target_id=who.id,
+                          stars=2 if who is fares else 5, comment="Matière mkhallta" if who is fares else "Ndhif",
+                          created_at=now - timedelta(days=3)))
+    db.flush()
+
+
 def main() -> None:
     _CODES.clear()
     _CODES.update({"PT7004", "BR5123"})  # fixed demo codes
@@ -240,7 +424,7 @@ def main() -> None:
     db.add(PointsLedger(user_id=mounir.id, amount=20, reason="referral",
                         created_at=today - timedelta(days=2) + timedelta(hours=14, minutes=20)))
     tx(aw, today - timedelta(days=1) + timedelta(hours=17, minutes=30), "bill", -36_000, "Khlas factourat STEG", db)
-    add_sale(ctx, ahmed, aw, tunis, today + timedelta(hours=10, minutes=24), {"plastic": 25},
+    add_sale(ctx, ahmed, aw, tunis, min(today + timedelta(hours=10, minutes=24), now - timedelta(minutes=5)), {"plastic": 25},
              label="Bi3 plastique – Tunis Recycle")
 
     ahmed.insurance_opt_in = True
@@ -405,6 +589,36 @@ def main() -> None:
         db.add(Card(code=f"B-2001{ph[-1]}", user_id=u.id, issued_by_point_id=benarous.id))
         u.collector_profile, u.main_goal = ("occasional", "health") if ph.endswith("4") else ("extra", "house")
         history(u, w, [(benarous, 3, (2, 6)), (manouba, 1, None), (marsa, 1, "debt")], days=75, per_week=3)
+    # ---- JURY DEMO: three collectors with EXACTLY the same sales and the same wallet actions, only the profile
+    # differs (no other income / student / has a job) -> different score, savings plan and credit answer
+    trio = []
+    for name, phone, card, profile in (("Yassine Trabelsi", "23000001", "B-30001", "main"),
+                                       ("Sarra Ben Amor", "23000002", "B-30002", "occasional"),
+                                       ("Mehdi Kefi", "23000003", "B-30003", "extra")):
+        u, w = collector(ctx, name, "Tunis", phone, birth=date(2002, 3, 14) if profile == "occasional"
+                         else date(1990, 5, 12))
+        db.add(Card(code=card, user_id=u.id, issued_by_point_id=tunis.id))
+        u.collector_profile, u.main_goal, u.heard_from = profile, "equipment", "point"
+        same = random.Random(99)  # same random stream for the three = identical history
+        d = now - timedelta(days=185)
+        while d < now - timedelta(hours=6):
+            if same.random() < 2.3 / 7 and d.weekday() != 6:
+                p = same.choice([tunis, tunis, manouba])
+                kgs = {"plastic": round(same.uniform(8, 20), 1)}
+                if same.random() < 0.5:
+                    kgs["cardboard"] = round(same.uniform(10, 25), 1)
+                add_sale(ctx, u, w, p, d.replace(hour=same.randint(8, 17), minute=same.randint(0, 59)), kgs)
+            d += timedelta(days=1)
+        g = SavingsGoal(user_id=u.id, title="Charrette jdida", target_millimes=300_000, saved_millimes=0,
+                        monthly_plan_millimes=8_000, created_at=now - timedelta(days=155), kind="cart")
+        db.add(g)
+        for k in (150, 120, 90, 60, 30):
+            tx(w, now - timedelta(days=k), "savings_in", -8_000, "Tawfir: charrette", db)
+            g.saved_millimes += 8_000
+            w.savings_millimes += 8_000
+        for k, prov in ((70, "STEG"), (40, "SONEDE"), (10, "STEG")):
+            tx(w, now - timedelta(days=k), "bill", -25_000, f"Khlas factourat {prov}", db)
+        trio.append(u)
     db.flush()
     # a founded report against La Marsa (did not pay Karim)
     from app.models import Report
@@ -495,6 +709,30 @@ def main() -> None:
         pts = sum(p.amount for p in db.query(PointsLedger).filter(PointsLedger.user_id == u.id))
         u.level = "gold" if pts >= 2000 else "silver" if pts >= 500 else "green"
 
+    # ---- JURY DEMO 2: a GOOD point and a BAD point, four collectors with different lives -----------------
+    jury_demo(ctx, admin, partner, now)
+
+    # ---- JURY DEMO: two brand-new collectors with 100 DT each, but not the same way
+    from app.services import wallet as wallet_svc
+    # Nour signed up alone with her phone (identity NOT verified) and only RECEIVED 100 DT from Rim
+    nour, _ = collector(ctx, "Nour Hammami", "Tunis", "23000004", ref=unique_code("BR"))
+    nour.created_at, nour.id_verified = now - timedelta(days=1), False
+    nour.collector_profile, nour.main_goal, nour.heard_from = "main", "family", "barbech"
+    db.add(Card(code="B-30004", user_id=nour.id))
+    db.add(PointsLedger(user_id=nour.id, amount=WELCOME_POINTS, reason="welcome", status="locked"))
+    db.flush()
+    wallet_svc.transfer(db, rim, "23000004", 100_000)
+    # Slim has NO phone: registered at Tunis Recycle with his CIN (identity verified), card only, and he
+    # DEPOSITED 100 DT cash at the point himself (his own action -> the wallet axis becomes known)
+    slim, _ = collector(ctx, "Slim Ouni", "Tunis", None)
+    slim.created_at, slim.id_doc_number = now - timedelta(days=1), "09876543"
+    slim.collector_profile, slim.main_goal, slim.heard_from = "occasional", "health", "point"
+    db.add(Card(code="B-30005", user_id=slim.id, issued_by_point_id=tunis.id))
+    db.add(PointsLedger(user_id=slim.id, amount=WELCOME_POINTS, reason="welcome", status="locked"))
+    db.flush()
+    wallet_svc.cash_in(db, db.get(User, tunis.owner_user_id), slim, 100_000)
+    db.flush()
+
     # real score history: replay compute() at the end of each past week (every query stops at that date),
     # with what happened that week as the reason — so the collector sees how his score was built
     from app.services import scoring
@@ -519,6 +757,11 @@ def main() -> None:
                 continue
             scoring.snapshot(db, u, "Jem3a: " + (", ".join(b for b in bits if b) or "7atta nachat"), when=end)
             prev = res["total"]
+
+    # collection points: their score history starts today, with the debts already past their 72 h deadline
+    for p in db.query(CollectionPoint).filter(CollectionPoint.verified.is_(True)):
+        scoring.record_point(db, p, "Départ: score calculé 3la 90 jour")
+        sales_svc.note_overdue(db, p)
 
     db.commit()
     print(f"Seed OK - Ahmed balance {aw.balance_millimes / 1000:.2f} DT, goal {goal.pct}%")

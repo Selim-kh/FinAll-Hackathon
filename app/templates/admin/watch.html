@@ -32,7 +32,7 @@
   <h2 class="font-bold">{{ icon('bill','w-5 h-5 inline text-danger') }} Points qui doivent de l'argent aux barbecha</h2>
   <div class="mt-3 divide-y divide-line text-sm">
   {% for p, rep in w.debts %}<div class="py-2 flex justify-between"><span>{{ p.name }}</span>
-    <span><b class="text-danger">{{ rep.unpaid }} vente(s) · {{ rep.unpaid_dt|dt }} DT</b> <span class="text-muted">· plus ancienne {{ rep.oldest_debt_days }} j</span></span></div>
+    <span><b class="text-danger">{{ rep.unpaid }} vente(s) · {{ rep.unpaid_dt|dt }} DT</b> <span class="text-muted">· plus ancienne {{ rep.oldest_debt_days }} j</span>{% if rep.overdue %} <span class="chip bg-danger text-white">{{ rep.overdue }} hors délai (72 h)</span>{% endif %}{% if rep.lost %} <span class="chip bg-line">{{ rep.lost }} barbech perdus (wallet vide)</span>{% endif %}</span></div>
   {% else %}<p class="text-muted">Aucune dette. ✓</p>{% endfor %}
   </div>
 </section>

@@ -10,3 +10,4 @@ app/static/uploads/
 app/ml/artifacts/
 *.log
 data/downloads/
+video/

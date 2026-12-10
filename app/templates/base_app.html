@@ -20,7 +20,7 @@
       ('score','/c/score','trending-up','Score mte3i'), ('points','/c/points','star',t('side_points')), ('referral','/c/referral','users','Parrainage'),
       ('voice','/c/voice','mic',t('side_voice')), ('more','/c/more','grid',t('side_more'))])],
   'point': [('Bi3a', [
-      ('home','/p','home','Dashboard'), ('inbox','/p/inbox','bell','Talabat'), ('sale','/p#vente','scale','Bi3a jdida'), ('history','/p/history','bill','Historique')]),
+      ('home','/p','home','Dashboard'), ('inbox','/p/inbox','bell','Talabat'), ('sale','/p/sale/new','scale','Bi3a jdida'), ('history','/p/history','bill','Historique')]),
     ('Flous', [('wallet','/p/wallet','wallet','Wallet & cash')]),
     ('Barbecha', [
       ('new','/p/collectors/new','user','Sajjel barbech'), ('collectors','/p/collectors','users','Barbecha & cartes')]),
@@ -126,7 +126,7 @@
               <span class="w-10 h-10 rounded-xl bg-gold text-ink grid place-items-center shrink-0">{{ icon('bell','w-5 h-5') }}</span>
               <span class="text-sm"><b class="block">Talab jdid!</b><span x-text="toast"></span><span class="block text-white/60 text-xs mt-1">Chouf, ewzen, w a5tar: tkhalles, ba3d, refusi walla signali →</span></span></a></template>
           </a>
-          <a href="/p#vente" class="hidden sm:inline-flex btn btn-green h-11 px-4 text-sm">{{ icon('plus','w-4 h-4') }} Bi3a jdida</a>
+          <a href="/p/sale/new" class="hidden sm:inline-flex btn btn-green h-11 px-4 text-sm">{{ icon('plus','w-4 h-4') }} Bi3a jdida</a>
           {% elif role == 'admin' %}
           <a href="/admin/fraud" class="relative w-11 h-11 rounded-full bg-white border border-line grid place-items-center text-brand shadow-sm" aria-label="TrustAI">
             {{ icon('shield','w-5 h-5') }}

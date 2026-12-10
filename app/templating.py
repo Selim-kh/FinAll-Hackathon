@@ -95,6 +95,15 @@ def _now():
 templates.env.globals["now"] = _now
 
 
+def _debt_now(sale):
+    """What a point owes on a sale right now: rest, waiting bonus, deadline (see sales.debt_now)."""
+    from app.services.sales import debt_now
+    return debt_now(sale)
+
+
+templates.env.globals["debt_now"] = _debt_now
+
+
 def money_done(request: Request, title: str, before: int, after: int, lines: list[tuple[str, int]],
                receipt: str | None = None) -> None:
     """Remember a money operation: the next page shows the popup with the balance going down/up."""

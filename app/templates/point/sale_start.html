@@ -1,0 +1,13 @@
+{% extends "base_admin.html" %}
+{% block title %}Bi3a jdida — Raskl{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold">Bi3a jdida</h1>
+<p class="text-muted">{{ point.name }}</p>
+{% if not point.verified %}
+<div class="mt-5 rounded-2xl bg-gold/15 border border-gold/40 p-5 flex gap-3">
+  {{ icon('shield','w-6 h-6 text-[#9A6E00] shrink-0') }}
+  <div><b>En attente de vérification.</b> Admin Raskl lezem ychouf les documents mte3ek 9bal ma tnajjem tsajjel ventes.</div>
+</div>
+{% endif %}
+{% include "point/_pos.html" %}
+{% endblock %}

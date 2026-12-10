@@ -77,10 +77,10 @@
   <section class="xl:col-span-12 card p-5 sm:p-6">
     {% if owed %}
     <div id="dyoun" class="mb-5 rounded-2xl bg-gold/15 border border-gold/40 p-4">
-      <b class="flex items-center gap-2">{{ icon('bill','w-5 h-5') }} Flous testanna-hom: {{ (owed|sum(attribute='0.total_millimes'))|dt }} DT</b>
-      <p class="text-xs text-muted">Points 9alou « nkhallsek ba3d ». Ken t3adda barcha wa9t, a3mel signalement men 3amaliyeti.</p>
-      <div class="mt-2 space-y-1 text-sm">{% for s, pname in owed %}
-        <div class="flex justify-between"><span>{{ pname }} · bi3a #{{ s.id }} · {{ s.confirmed_at.strftime('%d/%m/%Y') }} <span class="text-xs text-muted">({{ (now() - s.confirmed_at).days }} j)</span></span><b>{{ s.total_millimes|dt }} DT</b></div>{% endfor %}</div>
+      <b class="flex items-center gap-2">{{ icon('bill','w-5 h-5') }} Flous testanna-hom</b>
+      <p class="text-xs text-muted">Stannit el point: ykhallsek fel wallet 9bal el délai, b prime d'attente (0,5 %/jour, max 3 %) w no9at. Ken fet el délai, el point yetsanna pénalité.</p>
+      <div class="mt-2 space-y-1 text-sm">{% for s, pname in owed %}{% set d = debt_now(s) %}
+        <div class="flex justify-between gap-2"><span>{{ pname }} · bi3a #{{ s.id }} <span class="text-xs {{ 'text-danger font-bold' if d.overdue else 'text-muted' }}">délai {{ d.due.strftime('%d/%m %Hh') }}{{ ' · fet!' if d.overdue }}</span></span><b>{{ d.rest|dt }} + {{ d.fee|dt }} DT</b></div>{% endfor %}</div>
     </div>
     {% endif %}
     <div class="flex flex-wrap items-center justify-between gap-2"><h2 class="text-lg font-bold">Historique el wallet</h2>
@@ -99,7 +99,7 @@
     </div>
     <div class="mt-3 divide-y divide-line">
       {% for tx in txs %}
-      {% set ic = {'sale_credit':'recycle','withdraw':'withdraw','transfer_out':'send','transfer_in':'receive','bill':'zap','topup':'phone','savings_in':'piggy','savings_out':'piggy','insurance':'shield','advance_in':'coins','advance_repay':'coins'}.get(tx.type,'cash') %}
+      {% set ic = {'sale_credit':'recycle','withdraw':'withdraw','transfer_out':'send','transfer_in':'receive','bill':'zap','topup':'phone','savings_in':'piggy','savings_out':'piggy','insurance':'shield','advance_in':'coins','advance_repay':'coins','wait_bonus':'coins'}.get(tx.type,'cash') %}
       <div class="flex items-center gap-3 py-3">
         <span class="w-10 h-10 rounded-full grid place-items-center shrink-0 {{ 'bg-brand-100 text-brand-600' if tx.amount_millimes > 0 else 'bg-[#FDE8E8] text-danger' }}">{{ icon(ic,'w-5 h-5') }}</span>
         <div class="flex-1 min-w-0"><div class="font-medium text-sm truncate">{{ tx.label }}</div><div class="text-xs text-muted">{{ tx.created_at.strftime('%d/%m/%Y · %H:%M') }}</div></div>

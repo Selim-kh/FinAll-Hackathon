@@ -10,7 +10,7 @@ python-dotenv>=1.0
 
 # --- Database ---
 sqlalchemy>=2.0
-alembic>=1.13                # optional: migrations (create_all is enough for the hackathon)
+alembic>=1.13                
 
 # --- Security ---
 bcrypt>=4.1                  # PIN + password hashing
